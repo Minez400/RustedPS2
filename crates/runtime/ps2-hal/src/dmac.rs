@@ -9,6 +9,8 @@ pub const D_PCR: usize = 0x1000_E020;
 
 pub const D1_VIF1_BASE: usize = 0x1000_9000;
 pub const D2_GIF_BASE: usize = 0x1000_A000;
+pub const D8_FROM_SPR_BASE: usize = 0x1000_D000;
+pub const D9_TO_SPR_BASE: usize = 0x1000_D400;
 
 pub const CHCR_OFFSET: usize = 0x00;
 pub const MADR_OFFSET: usize = 0x10;

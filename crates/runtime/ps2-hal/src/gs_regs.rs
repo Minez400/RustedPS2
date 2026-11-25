@@ -14,8 +14,10 @@ pub enum GsReg {
     Xyz2 = 0x05,
     Tex0_1 = 0x06,
     Clamp1 = 0x08,
+    Tex1_1 = 0x14,
     Xyoffset1 = 0x18,
     Prmodecont = 0x1A,
+    Fogcol = 0x3D,
     Texflush = 0x3F,
     Scissor1 = 0x40,
     Alpha1 = 0x42,
@@ -24,6 +26,10 @@ pub enum GsReg {
     Test1 = 0x47,
     Frame1 = 0x4C,
     Zbuf1 = 0x4E,
+    Bitbltbuf = 0x50,
+    Trxpos = 0x51,
+    Trxreg = 0x52,
+    Trxdir = 0x53,
 }
 
 #[repr(u8)]
