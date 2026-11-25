@@ -129,6 +129,9 @@ impl Ps2MeshHeader {
         out[8..12].copy_from_slice(&self.vertex_count.to_le_bytes());
         out[12..16].copy_from_slice(&self.vu_chunk_count.to_le_bytes());
         out[16..20].copy_from_slice(&self.material_count.to_le_bytes());
+        out[20..24].copy_from_slice(&self.reserved[0].to_le_bytes());
+        out[24..28].copy_from_slice(&self.reserved[1].to_le_bytes());
+        out[28..32].copy_from_slice(&self.reserved[2].to_le_bytes());
         out
     }
 
