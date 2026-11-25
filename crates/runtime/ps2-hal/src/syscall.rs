@@ -25,23 +25,67 @@ pub enum CacheOp {
     InvalidateBoth = 3,
 }
 
+// Out-of-line MIPS `extern "C"` syscall trampolines (matching `ps2sdk/ee/kernel/src/syscalls.S`).
+// Calling these via standard `extern "C"` guarantees LLVM respects the full MIPS `o32` caller-saved
+// clobber set (`$1..$15`, `$24`, `$25`, `$31`, `$f0..$f19`, `hi`/`lo`) across EE BIOS syscalls.
+#[cfg(target_arch = "mips")]
+core::arch::global_asm!(
+    r#"
+    .section .text, "ax", @progbits
+    .set noreorder
+    .set noat
+
+    .globl _ps2_sys_set_gs_crt
+    .ent _ps2_sys_set_gs_crt
+_ps2_sys_set_gs_crt:
+    addiu   $3, $0, 0x02
+    syscall 0
+    nop
+    jr      $31
+    nop
+    .end _ps2_sys_set_gs_crt
+
+    .globl _ps2_sys_flush_cache
+    .ent _ps2_sys_flush_cache
+_ps2_sys_flush_cache:
+    addiu   $3, $0, 0x64
+    syscall 0
+    nop
+    jr      $31
+    nop
+    .end _ps2_sys_flush_cache
+
+    .globl _ps2_sys_exit
+    .ent _ps2_sys_exit
+_ps2_sys_exit:
+    addiu   $3, $0, 0x04
+    syscall 0
+    nop
+1:
+    nop
+    nop
+    nop
+    nop
+    nop
+    nop
+    j       1b
+    nop
+    .end _ps2_sys_exit
+    "#
+);
+
+#[cfg(target_arch = "mips")]
+unsafe extern "C" {
+    fn _ps2_sys_set_gs_crt(interlaced: i32, mode: i32, frame_mode: i32);
+    fn _ps2_sys_flush_cache(op: i32);
+    fn _ps2_sys_exit(code: i32) -> !;
+}
+
 /// Configures the GS PCRTC video signal via EE BIOS syscall `SetGsCrt` (`0x02`).
 #[cfg(target_arch = "mips")]
 pub fn set_gs_crt(interlaced: bool, mode: VideoMode, frame_mode: bool) {
-    let a0 = i32::from(interlaced);
-    let a1 = mode as i32;
-    let a2 = i32::from(frame_mode);
     unsafe {
-        core::arch::asm!(
-            "addiu $3, $0, 0x02",
-            "syscall 0",
-            in("$4") a0,
-            in("$5") a1,
-            in("$6") a2,
-            lateout("$2") _,
-            lateout("$3") _,
-            options(nostack)
-        );
+        _ps2_sys_set_gs_crt(i32::from(interlaced), mode as i32, i32::from(frame_mode));
     }
 }
 
@@ -49,28 +93,13 @@ pub fn set_gs_crt(interlaced: bool, mode: VideoMode, frame_mode: bool) {
 /// Must be called with `CacheOp::WritebackDcache` before starting DMA from cached RAM.
 #[cfg(target_arch = "mips")]
 pub fn flush_cache(op: CacheOp) {
-    let a0 = op as i32;
     unsafe {
-        core::arch::asm!(
-            "addiu $3, $0, 0x64",
-            "syscall 0",
-            in("$4") a0,
-            lateout("$2") _,
-            lateout("$3") _,
-            options(nostack)
-        );
+        _ps2_sys_flush_cache(op as i32);
     }
 }
 
 /// Exits back to the PS2 loader / BIOS via syscall `Exit` (`0x04`).
 #[cfg(target_arch = "mips")]
 pub fn exit(code: i32) -> ! {
-    unsafe {
-        core::arch::asm!(
-            "addiu $3, $0, 0x04",
-            "syscall 0",
-            in("$4") code,
-            options(noreturn)
-        );
-    }
+    unsafe { _ps2_sys_exit(code) }
 }

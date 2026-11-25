@@ -18,6 +18,11 @@ pub const CSR_VSINT: u64 = 1 << 3;
 /// `CSR` bit 9: GS hardware reset trigger.
 pub const CSR_RESET: u64 = 1 << 9;
 
+/// Standard Read Circuit 2 output `PMODE` matching `ps2sdk/ee/graph/src/graph_mode.c`
+/// (`graph_set_output(0, 1, 0, 1, 0, 0x80)`):
+/// `EN1=0, EN2=1, CRTMD=1, MMOD=0, AMOD=1, SLBG=0, ALP=0x80` (`0x8046`).
+pub const PMODE_RC2_DEFAULT: u64 = encode_pmode(false, true, 1, false, true, false, 0x80);
+
 #[inline]
 pub const fn encode_pmode(
     en1: bool,
@@ -80,11 +85,14 @@ pub mod hw {
     pub fn init_ntsc_640x448() {
         unsafe {
             mmio::write_u64(GS_CSR, CSR_RESET);
+            // R5900 SYNC.P (`0x0000_040F`) pipeline barrier after GS reset
+            core::arch::asm!(".word 0x0000040F", "nop", options(nostack));
+            // Mask GS interrupt sources cleanly (same as ps2sdk `PutIMR(0xFF00)`)
+            mmio::write_u64(GS_IMR, 0xFF00);
         }
         set_gs_crt(true, VideoMode::Ntsc, true);
         unsafe {
-            // EN1=0, EN2=1, CRTMD=1, MMOD=1, AMOD=1, SLBG=0, ALP=0x00 => OUT = 0*0 + READ2*1.0 (100% brightness)
-            mmio::write_u64(GS_PMODE, encode_pmode(false, true, 1, true, true, false, 0x00));
+            mmio::write_u64(GS_PMODE, PMODE_RC2_DEFAULT);
             mmio::write_u64(GS_SMODE2, encode_smode2(true, true, 0));
             mmio::write_u64(
                 GS_DISPFB2,

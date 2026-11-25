@@ -6,6 +6,11 @@ use ps2_formats::Qword;
 pub const D_CTRL: usize = 0x1000_E000;
 pub const D_STAT: usize = 0x1000_E010;
 pub const D_PCR: usize = 0x1000_E020;
+pub const D_SQWC: usize = 0x1000_E030;
+pub const D_RBSR: usize = 0x1000_E040;
+pub const D_RBOR: usize = 0x1000_E050;
+pub const D_STADR: usize = 0x1000_E060;
+pub const D_ENABLEW: usize = 0x1000_F590;
 
 pub const D1_VIF1_BASE: usize = 0x1000_9000;
 pub const D2_GIF_BASE: usize = 0x1000_A000;
@@ -83,9 +88,33 @@ pub mod hw {
     use crate::mmio;
     use crate::syscall::{flush_cache, CacheOp};
 
-    /// Enables the EE DMAC globally (`D_CTRL.DMAE = 1`).
+    /// Resets VIF1/GIF DMA channels, resets the GIF FIFO, and enables the EE DMAC globally.
     pub fn enable_dmac() {
+        use crate::gif::GIF_CTRL;
+
         unsafe {
+            mmio::write_u32(D_CTRL, 0);
+            // Clear pending channel interrupt status bits (0..9) without toggling mask bits (16..25)
+            mmio::write_u32(D_STAT, 0x0000_03FF);
+            mmio::write_u32(D_PCR, 0);
+            mmio::write_u32(D_SQWC, 0);
+            mmio::write_u32(D_RBSR, 0);
+            mmio::write_u32(D_RBOR, 0);
+            mmio::write_u32(D_STADR, 0);
+
+            // Reset VIF1 (Ch1) and GIF (Ch2) channel control blocks cleanly
+            for base in [D1_VIF1_BASE, D2_GIF_BASE] {
+                mmio::write_u32(base + CHCR_OFFSET, 0);
+                mmio::write_u32(base + MADR_OFFSET, 0);
+                mmio::write_u32(base + QWC_OFFSET, 0);
+                mmio::write_u32(base + TADR_OFFSET, 0);
+            }
+
+            // Reset GIF FIFO (GIF_CTRL.RST = 1)
+            mmio::write_u32(GIF_CTRL, 1);
+
+            // Ensure DMA is not suspended (D_ENABLEW bit 16 = 0) and enable DMAC master switch
+            mmio::write_u32(D_ENABLEW, 0);
             mmio::write_u32(D_CTRL, 1);
         }
     }

@@ -2,7 +2,9 @@ use ps2_formats::{PixelStorageMode, Qword, Rgba32};
 use ps2_hal::arena::BumpArena;
 use ps2_hal::dmac::{DmaTag, DmaTagId};
 use ps2_hal::gif::{GifMode, GifPacket, GifTag, GIF_REG_AD};
-use ps2_hal::gs_priv::{encode_dispfb, encode_display, encode_pmode, encode_smode2};
+use ps2_hal::gs_priv::{
+    encode_dispfb, encode_display, encode_pmode, encode_smode2, PMODE_RC2_DEFAULT,
+};
 use ps2_hal::gs_regs::{
     coord_to_gs_fixed4, encode_frame, encode_scissor, encode_xyoffset, encode_xyz2, GsPrimConfig,
     GsPrimType, GsReg, GsTestConfig,
@@ -49,7 +51,8 @@ fn gif_tag_and_packet_builder_encode_ad_pairs_safely() {
 
 #[test]
 fn gs_privileged_and_general_registers_match_ps2tek_bitfields() {
-    // PMODE: EN2=1 (bit 1), CRTMD=1 (bit 2), MMOD=1 (bit 5), ALP=0x80 (bits 8..15)
+    // PMODE: ps2sdk graph_enable_output() default (EN1=0, EN2=1, CRTMD=1, MMOD=0, AMOD=1, SLBG=0, ALP=0x80)
+    assert_eq!(PMODE_RC2_DEFAULT, 0x8046);
     assert_eq!(
         encode_pmode(false, true, 1, true, false, false, 0x80),
         (1 << 1) | (1 << 2) | (1 << 5) | (0x80 << 8)
