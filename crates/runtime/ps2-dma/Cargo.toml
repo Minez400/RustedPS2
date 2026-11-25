@@ -1,0 +1,13 @@
+[package]
+name = "ps2-dma"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Zero-copy PlayStation 2 EE DMA chain & VIF1/GIF packet builder (Paths 1, 2, and 3)"
+
+[dependencies]
+ps2-formats = { path = "../../shared/ps2-formats" }
+ps2-hal = { path = "../ps2-hal" }
+
+[lints]
+workspace = true

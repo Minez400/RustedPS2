@@ -10,6 +10,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ps2-dma"
+version = "0.1.0"
+dependencies = [
+ "ps2-formats",
+ "ps2-hal",
+]
+
+[[package]]
 name = "ps2-elf-check"
 version = "0.1.0"
 
