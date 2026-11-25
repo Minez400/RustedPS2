@@ -31,3 +31,11 @@ version = "0.1.0"
 dependencies = [
  "ps2-formats",
 ]
+
+[[package]]
+name = "ps2-vu"
+version = "0.1.0"
+dependencies = [
+ "ps2-dma",
+ "ps2-formats",
+]

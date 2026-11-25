@@ -1,0 +1,13 @@
+[package]
+name = "ps2-vu"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "PlayStation 2 16-byte aligned 3D vector math, frustum culling, and VU1 double-buffer microcode manager"
+
+[dependencies]
+ps2-dma = { path = "../ps2-dma" }
+ps2-formats = { path = "../../shared/ps2-formats" }
+
+[lints]
+workspace = true
