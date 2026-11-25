@@ -2,11 +2,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command as ProcessCommand;
 
-use ps2_elf_check::{verify_elf_bytes, VerificationReport};
+use ps2_elf_check::{
+    legalize_r5900_elf_in_place, verify_elf_bytes, LegalizeStats, VerificationReport,
+};
 
 #[derive(Debug)]
 pub struct BuildArtifact {
     pub elf_path: PathBuf,
+    pub legalized: LegalizeStats,
     pub report: VerificationReport,
 }
 
@@ -112,8 +115,10 @@ pub fn build_and_verify(manifest: &Path, release: bool) -> Result<BuildArtifact,
         .join(profile_dir)
         .join(&pkg_name);
 
-    let bytes = fs::read(&raw_bin)
+    let mut bytes = fs::read(&raw_bin)
         .map_err(|e| format!("built ELF '{}' not readable: {e}", raw_bin.display()))?;
+    let legalized = legalize_r5900_elf_in_place(&mut bytes)
+        .map_err(|e| format!("R5900 legalizer failed on '{}': {e}", raw_bin.display()))?;
     let report = verify_elf_bytes(&bytes)
         .map_err(|e| format!("ELF parsing failed on '{}': {e}", raw_bin.display()))?;
 
@@ -132,5 +137,9 @@ pub fn build_and_verify(manifest: &Path, release: bool) -> Result<BuildArtifact,
     fs::write(&elf_path, &bytes)
         .map_err(|e| format!("failed to write '{}': {e}", elf_path.display()))?;
 
-    Ok(BuildArtifact { elf_path, report })
+    Ok(BuildArtifact {
+        elf_path,
+        legalized,
+        report,
+    })
 }

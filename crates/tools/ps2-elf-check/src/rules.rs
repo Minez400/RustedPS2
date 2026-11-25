@@ -24,6 +24,10 @@ pub enum Violation {
         addr: u32,
         word: u32,
     },
+    UnsupportedR5900Cop1 {
+        addr: u32,
+        word: u32,
+    },
     ForbiddenMips32Collision {
         addr: u32,
         word: u32,
@@ -54,6 +58,10 @@ impl fmt::Display for Violation {
             Self::ForbiddenDoubleFloat { addr, word } => write!(
                 f,
                 "0x{addr:08X}: forbidden COP1 double-precision / LDC1 / SDC1 instruction (0x{word:08X}) unsupported on R5900"
+            ),
+            Self::UnsupportedR5900Cop1 { addr, word } => write!(
+                f,
+                "0x{addr:08X}: unsupported R5900 COP1 instruction (0x{word:08X}); run R5900 legalizer pass"
             ),
             Self::ForbiddenMips32Collision { addr, word } => write!(
                 f,
@@ -107,6 +115,11 @@ fn scan_segment(segment: &ExecSegment<'_>, report: &mut VerificationReport) {
             report
                 .violations
                 .push(Violation::ForbiddenDoubleFloat { addr, word });
+        }
+        if decoder::is_unsupported_r5900_cop1(word) {
+            report
+                .violations
+                .push(Violation::UnsupportedR5900Cop1 { addr, word });
         }
         if decoder::is_forbidden_mips32_collision(word) {
             report

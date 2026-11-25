@@ -87,11 +87,12 @@ fn main() -> ExitCode {
         Command::Build { manifest, release } => print_result(
             build_and_verify(&manifest, release).map(|art| {
                 format!(
-                    "PASS: {} (entry=0x{:08X}, {} insns, {} COP1 f32 ops)",
+                    "PASS: {} (entry=0x{:08X}, {} insns, {} COP1 f32 ops, {} R5900 COP1 legalized)",
                     art.elf_path.display(),
                     art.report.entry_point,
                     art.report.instructions_scanned,
-                    art.report.single_float_insns
+                    art.report.single_float_insns,
+                    art.legalized.total()
                 )
             }),
         ),

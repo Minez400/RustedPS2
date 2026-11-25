@@ -26,6 +26,7 @@ const OP_SDC1: u32 = 0x3D;
 const COP1_FMT_BC: u32 = 8;
 const COP1_FMT_S: u32 = 16;
 const COP1_FMT_D: u32 = 17;
+const COP1_FMT_W: u32 = 20;
 const COP1_FMT_L: u32 = 21;
 
 #[inline]
@@ -74,6 +75,39 @@ pub fn is_forbidden_double_float(word: u32) -> bool {
 #[inline]
 pub fn is_single_float_op(word: u32) -> bool {
     opcode(word) == OP_COP1 && rs(word) == COP1_FMT_S
+}
+
+/// Returns true if `word` is a `COP1` instruction (other than double-precision already caught by
+/// `is_forbidden_double_float`) that does NOT exist in the Sony R5900 COP1 opcode table
+/// (e.g. `TRUNC.W.S = 0x0D`, `C.UN.S = 0x31`, `C.ULT.S = 0x35`, `C.ULE.S = 0x37`).
+#[inline]
+pub fn is_unsupported_r5900_cop1(word: u32) -> bool {
+    if opcode(word) != OP_COP1 {
+        return false;
+    }
+    let fmt = rs(word);
+    let f = funct(word);
+    match fmt {
+        // MFC1 (0), CFC1 (2), MTC1 (4), CTC1 (6), BC1 (8)
+        0 | 2 | 4 | 6 | COP1_FMT_BC => false,
+        // Handled separately by is_forbidden_double_float
+        COP1_FMT_D | COP1_FMT_L => false,
+        // Single-precision R5900 COP1.S whitelist (verified against PCSX2 R5900OpcodeTables)
+        COP1_FMT_S => match f {
+            0x00..=0x07
+            | 0x16
+            | 0x18..=0x1A
+            | 0x1C..=0x1F
+            | 0x24
+            | 0x28
+            | 0x29 => false,
+            0x30 | 0x32 | 0x34 | 0x36 => (word & 0x07C0) != 0, // R5900 only has FCC0
+            _ => true,
+        },
+        // COP1.W: R5900 only implements CVT.S.W (0x20)
+        COP1_FMT_W => f != 0x20,
+        _ => true,
+    }
 }
 
 /// Opcode `0x1C` is MIPS32 `SPECIAL2` (e.g. `MUL`/`CLZ`), which collides with R5900 MMI!

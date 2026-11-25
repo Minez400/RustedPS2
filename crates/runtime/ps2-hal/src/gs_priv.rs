@@ -83,7 +83,8 @@ pub mod hw {
         }
         set_gs_crt(true, VideoMode::Ntsc, true);
         unsafe {
-            mmio::write_u64(GS_PMODE, encode_pmode(false, true, 1, true, false, false, 0x80));
+            // EN1=0, EN2=1, CRTMD=1, MMOD=1, AMOD=1, SLBG=0, ALP=0x00 => OUT = 0*0 + READ2*1.0 (100% brightness)
+            mmio::write_u64(GS_PMODE, encode_pmode(false, true, 1, true, true, false, 0x00));
             mmio::write_u64(GS_SMODE2, encode_smode2(true, true, 0));
             mmio::write_u64(
                 GS_DISPFB2,

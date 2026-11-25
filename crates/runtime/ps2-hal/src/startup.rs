@@ -28,11 +28,11 @@ _start:
     j       1b
     nop
 2:
-    # SetupThread(gp=_gp, stack=-1 [top of EE RAM], stack_size=__stack_size, args=0, root=_root)
+    # SetupThread(gp=_gp, stack=-1 [top of EE RAM], stack_size=__stack_size, args=_ps2_args, root=_root)
     la      $4, _gp
     addiu   $5, $0, -1
     la      $6, __stack_size
-    move    $7, $0
+    la      $7, _ps2_args
     la      $8, _ps2_root_exit
     move    $28, $4
     addiu   $3, $0, 0x3C
@@ -66,5 +66,10 @@ _ps2_root_exit:
     j       3b
     nop
     .end _start
+
+    .section .bss
+    .balign 16
+_ps2_args:
+    .space 384
     "#
 );

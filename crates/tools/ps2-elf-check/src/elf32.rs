@@ -48,6 +48,7 @@ pub struct LoadSegment {
 #[derive(Clone, Debug)]
 pub struct ExecSegment<'a> {
     pub vaddr: u32,
+    pub file_offset: usize,
     pub bytes: &'a [u8],
 }
 
@@ -131,6 +132,7 @@ pub fn parse_mips_elf32(data: &[u8]) -> Result<ParsedElf<'_>, CheckError> {
                 .ok_or(CheckError::SegmentOutOfBounds)?;
             exec_segments.push(ExecSegment {
                 vaddr: p_vaddr,
+                file_offset: p_offset,
                 bytes,
             });
         }

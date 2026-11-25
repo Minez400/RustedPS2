@@ -1,4 +1,4 @@
-use ps2_elf_check::{verify_elf_bytes, CheckError, Violation};
+use ps2_elf_check::{legalize_r5900_elf_in_place, verify_elf_bytes, CheckError, Violation};
 
 /// Builds a minimal valid ELF32 little-endian EM_MIPS binary with one executable PT_LOAD segment.
 fn build_minimal_mips_elf(entry: u32, vaddr: u32, words: &[u32]) -> Vec<u8> {
@@ -149,4 +149,42 @@ fn rejects_load_segments_outside_ee_user_ram() {
         "expected SegmentOutsideEeRam, got {:?}",
         report.violations
     );
+}
+
+#[test]
+fn detects_and_legalizes_non_r5900_cop1_opcodes_seen_in_pcsx2() {
+    // Exact opcodes reported by PCSX2 on LLVM mips2 output:
+    let trunc_w_s = 0x4600_10CDu32; // trunc.w.s $f3, $f2 -> cvt.w.s $f3, $f2 (0x4600_10E4)
+    let c_un_s = 0x4600_0031u32; // c.un.s -> c.f.s (0x4600_0030)
+    let c_ult_s = 0x461B_0035u32; // c.ult.s -> c.lt.s (0x461B_0034)
+    let c_ule_s = 0x4603_A837u32; // c.ule.s -> c.le.s (0x4603_A836)
+    let mut elf = build_minimal_mips_elf(
+        0x0010_0000,
+        0x0010_0000,
+        &[trunc_w_s, c_un_s, c_ult_s, c_ule_s],
+    );
+
+    let before = verify_elf_bytes(&elf).expect("ELF parses");
+    assert_eq!(before.violations.len(), 4);
+    assert!(before
+        .violations
+        .iter()
+        .all(|v| matches!(v, Violation::UnsupportedR5900Cop1 { .. })));
+
+    let stats = legalize_r5900_elf_in_place(&mut elf).expect("legalize");
+    assert_eq!(stats.trunc_rewritten, 1);
+    assert_eq!(stats.compares_rewritten, 3);
+
+    let after = verify_elf_bytes(&elf).expect("ELF parses after legalize");
+    assert!(after.is_clean(), "expected clean ELF after legalize, got {:?}", after.violations);
+
+    // Confirm exact rewritten words at code offset 84 (52 + 32)
+    let rd = |idx: usize| {
+        let o = 84 + idx * 4;
+        u32::from_le_bytes([elf[o], elf[o + 1], elf[o + 2], elf[o + 3]])
+    };
+    assert_eq!(rd(0), 0x4600_10E4);
+    assert_eq!(rd(1), 0x4600_0030);
+    assert_eq!(rd(2), 0x461B_0034);
+    assert_eq!(rd(3), 0x4603_A836);
 }
