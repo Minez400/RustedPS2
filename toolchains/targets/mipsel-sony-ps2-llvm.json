@@ -1,0 +1,34 @@
+{
+  "arch": "mips",
+  "cpu": "mips2",
+  "crt-objects-fallback": "false",
+  "data-layout": "e-m:m-p:32:32-i8:8:32-i16:16:32-i64:64-n32-S64",
+  "emit-debug-gdb-scripts": false,
+  "executables": true,
+  "features": "+single-float,+noabicalls",
+  "linker": "rust-lld",
+  "linker-flavor": "gnu-lld",
+  "llvm-abiname": "o32",
+  "llvm-args": [
+    "-mno-check-zero-division"
+  ],
+  "llvm-target": "mipsel-unknown-none",
+  "max-atomic-width": 0,
+  "metadata": {
+    "description": "Sony PlayStation 2 Emotion Engine (MIPS R5900 LE, single-float FPU, no LL/SC)",
+    "host_tools": false,
+    "std": false,
+    "tier": 3
+  },
+  "os": "none",
+  "panic-strategy": "abort",
+  "pre-link-args": {
+    "gnu-lld": [
+      "--gc-sections",
+      "--nmagic"
+    ]
+  },
+  "relocation-model": "static",
+  "target-pointer-width": 32,
+  "vendor": "sony"
+}

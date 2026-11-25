@@ -1,0 +1,9 @@
+[package]
+name = "ps2-elf-check"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Static MIPS R5900 (PS2 Emotion Engine) ELF verifier for hardware errata and illegal opcodes"
+
+[lints]
+workspace = true
