@@ -40,6 +40,12 @@ impl fmt::Display for CheckError {
 impl std::error::Error for CheckError {}
 
 #[derive(Clone, Debug)]
+pub struct LoadSegment {
+    pub vaddr: u32,
+    pub memsz: u32,
+}
+
+#[derive(Clone, Debug)]
 pub struct ExecSegment<'a> {
     pub vaddr: u32,
     pub bytes: &'a [u8],
@@ -48,6 +54,7 @@ pub struct ExecSegment<'a> {
 #[derive(Clone, Debug)]
 pub struct ParsedElf<'a> {
     pub entry_point: u32,
+    pub load_segments: Vec<LoadSegment>,
     pub exec_segments: Vec<ExecSegment<'a>>,
 }
 
@@ -89,6 +96,7 @@ pub fn parse_mips_elf32(data: &[u8]) -> Result<ParsedElf<'_>, CheckError> {
         return Err(CheckError::TruncatedProgramHeader);
     }
 
+    let mut load_segments = Vec::new();
     let mut exec_segments = Vec::new();
     for i in 0..phnum {
         let off = phoff
@@ -98,7 +106,15 @@ pub fn parse_mips_elf32(data: &[u8]) -> Result<ParsedElf<'_>, CheckError> {
         let p_offset = read_u32(data, off + 4)? as usize;
         let p_vaddr = read_u32(data, off + 8)?;
         let p_filesz = read_u32(data, off + 16)? as usize;
+        let p_memsz = read_u32(data, off + 20)?;
         let p_flags = read_u32(data, off + 24)?;
+
+        if p_type == PT_LOAD && p_memsz > 0 {
+            load_segments.push(LoadSegment {
+                vaddr: p_vaddr,
+                memsz: p_memsz,
+            });
+        }
 
         if p_type == PT_LOAD && (p_flags & PF_X) != 0 && p_filesz > 0 {
             if (p_vaddr & 3) != 0 || (p_filesz & 3) != 0 {
@@ -122,6 +138,7 @@ pub fn parse_mips_elf32(data: &[u8]) -> Result<ParsedElf<'_>, CheckError> {
 
     Ok(ParsedElf {
         entry_point,
+        load_segments,
         exec_segments,
     })
 }

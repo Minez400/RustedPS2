@@ -41,6 +41,12 @@ SECTIONS
         *(.data .data.*)
     } > RAM
 
+    /* Keep linker-synthesized .got inside EE User RAM (never in Scratchpad!) */
+    .got : ALIGN(16)
+    {
+        *(.got .got.*)
+    } > RAM
+
     /* MIPS small-data Global Pointer (_gp) centered over .sdata/.sbss */
     . = ALIGN(16);
     _gp = . + 0x8000;

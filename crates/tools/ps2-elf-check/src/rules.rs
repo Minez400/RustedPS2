@@ -11,6 +11,10 @@ pub enum Violation {
     InvalidEntryPoint {
         entry: u32,
     },
+    SegmentOutsideEeRam {
+        vaddr: u32,
+        memsz: u32,
+    },
     MissingExecutableSegment,
     ForbiddenAtomic {
         addr: u32,
@@ -37,6 +41,10 @@ impl fmt::Display for Violation {
             Self::InvalidEntryPoint { entry } => write!(
                 f,
                 "entry point 0x{entry:08X} outside valid EE User RAM [0x{EE_USER_RAM_START:08X}, 0x{EE_USER_RAM_END:08X}) or unaligned"
+            ),
+            Self::SegmentOutsideEeRam { vaddr, memsz } => write!(
+                f,
+                "PT_LOAD segment 0x{vaddr:08X} (size 0x{memsz:X}) lies outside EE User RAM [0x{EE_USER_RAM_START:08X}, 0x{EE_USER_RAM_END:08X})"
             ),
             Self::MissingExecutableSegment => write!(f, "no executable PT_LOAD segment found"),
             Self::ForbiddenAtomic { addr, word } => write!(
@@ -155,6 +163,18 @@ pub fn verify_elf_bytes(data: &[u8]) -> Result<VerificationReport, CheckError> {
         report.violations.push(Violation::InvalidEntryPoint {
             entry: elf.entry_point,
         });
+    }
+
+    for seg in &elf.load_segments {
+        let end = seg.vaddr.checked_add(seg.memsz);
+        let in_ram = seg.vaddr >= EE_USER_RAM_START
+            && end.is_some_and(|e| e <= EE_USER_RAM_END);
+        if !in_ram {
+            report.violations.push(Violation::SegmentOutsideEeRam {
+                vaddr: seg.vaddr,
+                memsz: seg.memsz,
+            });
+        }
     }
 
     if elf.exec_segments.is_empty() {

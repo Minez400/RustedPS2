@@ -135,3 +135,18 @@ fn rejects_non_ee_entry_point_and_invalid_elf() {
 
     assert_eq!(verify_elf_bytes(b"not an elf"), Err(CheckError::InvalidElfHeader));
 }
+
+#[test]
+fn rejects_load_segments_outside_ee_user_ram() {
+    // A PT_LOAD segment targeting Scratchpad RAM (0x7000_0000) must be rejected.
+    let bad_seg = build_minimal_mips_elf(0x0010_0000, 0x7000_0000, &[0]);
+    let report = verify_elf_bytes(&bad_seg).expect("ELF parses");
+    assert!(
+        report
+            .violations
+            .iter()
+            .any(|v| matches!(v, Violation::SegmentOutsideEeRam { vaddr: 0x7000_0000, .. })),
+        "expected SegmentOutsideEeRam, got {:?}",
+        report.violations
+    );
+}
