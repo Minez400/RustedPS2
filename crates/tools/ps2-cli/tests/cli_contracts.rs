@@ -75,3 +75,58 @@ fn strips_windows_verbatim_unc_prefix_for_mingw_linker() {
         PathBuf::from(r"F:\Projetos\IA\RustedPS2\Cargo.toml")
     );
 }
+
+#[test]
+fn parses_phase2_cook_pack_and_iso_commands() {
+    assert_eq!(
+        parse_args(&["cook-tex", "hero.png", "hero.ps2tex", "--psm", "psmt4"]),
+        Ok(Command::CookTex {
+            input: PathBuf::from("hero.png"),
+            output: PathBuf::from("hero.ps2tex"),
+            psm: "psmt4".into(),
+        })
+    );
+
+    assert_eq!(
+        parse_args(&["cook-mesh", "hero.glb", "hero.ps2mesh"]),
+        Ok(Command::CookMesh {
+            input: PathBuf::from("hero.glb"),
+            output: PathBuf::from("hero.ps2mesh"),
+        })
+    );
+
+    assert_eq!(
+        parse_args(&["cook-audio", "jump.wav", "jump.vag", "--loop"]),
+        Ok(Command::CookAudio {
+            input: PathBuf::from("jump.wav"),
+            output: PathBuf::from("jump.vag"),
+            looping: true,
+        })
+    );
+
+    assert_eq!(
+        parse_args(&["pack", "level1.rpak", "hero.ps2mesh", "hero.ps2tex"]),
+        Ok(Command::Pack {
+            output: PathBuf::from("level1.rpak"),
+            inputs: vec![PathBuf::from("hero.ps2mesh"), PathBuf::from("hero.ps2tex")],
+        })
+    );
+
+    assert_eq!(
+        parse_args(&[
+            "iso",
+            "cube-3d.elf",
+            "cube-3d.iso",
+            "--vmode",
+            "pal",
+            "--pack",
+            "assets.rpak"
+        ]),
+        Ok(Command::Iso {
+            boot_elf: PathBuf::from("cube-3d.elf"),
+            output: PathBuf::from("cube-3d.iso"),
+            vmode: "pal".into(),
+            extra_files: vec![PathBuf::from("assets.rpak")],
+        })
+    );
+}

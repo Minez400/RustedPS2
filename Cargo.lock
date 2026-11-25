@@ -228,7 +228,9 @@ dependencies = [
 name = "ps2-cli"
 version = "0.1.0"
 dependencies = [
+ "ps2-cooker",
  "ps2-elf-check",
+ "ps2-formats",
 ]
 
 [[package]]

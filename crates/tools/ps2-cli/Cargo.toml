@@ -10,7 +10,9 @@ name = "rps2"
 path = "src/main.rs"
 
 [dependencies]
+ps2-cooker = { path = "../ps2-cooker" }
 ps2-elf-check = { path = "../ps2-elf-check" }
+ps2-formats = { path = "../../shared/ps2-formats" }
 
 [lints]
 workspace = true

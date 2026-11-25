@@ -4,9 +4,23 @@ use std::process::ExitCode;
 
 use ps2_cli::args::{parse_args, usage, Command};
 use ps2_cli::builder::build_and_verify;
+use ps2_cli::cook_cmd::{run_cook_audio, run_cook_mesh, run_cook_tex, run_iso, run_pack};
 use ps2_cli::doctor::run_doctor;
 use ps2_cli::runner::run_in_emulator;
 use ps2_elf_check::verify_elf_bytes;
+
+fn print_result(res: Result<String, String>) -> ExitCode {
+    match res {
+        Ok(msg) => {
+            println!("{msg}");
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("error: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
 
 fn main() -> ExitCode {
     let raw: Vec<String> = env::args().skip(1).collect();
@@ -70,22 +84,17 @@ fn main() -> ExitCode {
                 }
             }
         }
-        Command::Build { manifest, release } => match build_and_verify(&manifest, release) {
-            Ok(art) => {
-                println!(
+        Command::Build { manifest, release } => print_result(
+            build_and_verify(&manifest, release).map(|art| {
+                format!(
                     "PASS: {} (entry=0x{:08X}, {} insns, {} COP1 f32 ops)",
                     art.elf_path.display(),
                     art.report.entry_point,
                     art.report.instructions_scanned,
                     art.report.single_float_insns
-                );
-                ExitCode::SUCCESS
-            }
-            Err(err) => {
-                eprintln!("error: {err}");
-                ExitCode::FAILURE
-            }
-        },
+                )
+            }),
+        ),
         Command::Run {
             manifest,
             pcsx2,
@@ -97,5 +106,19 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        Command::CookTex { input, output, psm } => print_result(run_cook_tex(&input, &output, &psm)),
+        Command::CookMesh { input, output } => print_result(run_cook_mesh(&input, &output)),
+        Command::CookAudio {
+            input,
+            output,
+            looping,
+        } => print_result(run_cook_audio(&input, &output, looping)),
+        Command::Pack { output, inputs } => print_result(run_pack(&output, &inputs)),
+        Command::Iso {
+            boot_elf,
+            output,
+            vmode,
+            extra_files,
+        } => print_result(run_iso(&boot_elf, &output, &vmode, &extra_files)),
     }
 }
