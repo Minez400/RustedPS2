@@ -1,5 +1,5 @@
-/target
-crates/runtime/examples/hello-ps2/target
+target/
+**/target/
 **/*.rs.bk
 *.pdb
 *.iso

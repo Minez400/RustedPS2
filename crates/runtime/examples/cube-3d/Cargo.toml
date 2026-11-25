@@ -1,0 +1,23 @@
+[package]
+name = "cube-3d"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Phase 1 native PS2 3D demo: textured & lit cube with double buffering, Z-buffer, PSMT8 swizzled CLUT, and Timer 0 profiling"
+
+[dependencies]
+ps2-dma = { path = "../../ps2-dma" }
+ps2-formats = { path = "../../../shared/ps2-formats" }
+ps2-gs = { path = "../../ps2-gs" }
+ps2-hal = { path = "../../ps2-hal" }
+ps2-vu = { path = "../../ps2-vu" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[profile.dev]
+opt-level = 2
+panic = "abort"
