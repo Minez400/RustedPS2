@@ -11,6 +11,7 @@ pub enum FormatError {
     InvalidMagic,
     UnsupportedVersion { found: u16, expected: u16 },
     InvalidPixelFormat(u8),
+    InvalidAssetKind(u32),
 }
 
 fn read_u16_le(buf: &[u8], offset: usize) -> u16 {
