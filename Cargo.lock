@@ -26,6 +26,15 @@ name = "ps2-formats"
 version = "0.1.0"
 
 [[package]]
+name = "ps2-gs"
+version = "0.1.0"
+dependencies = [
+ "ps2-dma",
+ "ps2-formats",
+ "ps2-hal",
+]
+
+[[package]]
 name = "ps2-hal"
 version = "0.1.0"
 dependencies = [

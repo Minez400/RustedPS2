@@ -1,0 +1,157 @@
+//! Double-buffered GS display swap manager and zero-allocation `MaterialKey` draw-call sorter.
+
+use ps2_formats::PixelStorageMode;
+
+/// Manages tear-free GS double buffering between two VRAM framebuffers (`fb0` / `fb1`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GsDoubleBuffer {
+    fbp: [u16; 2],
+    fbw: u8,
+    psm: PixelStorageMode,
+    draw_index: usize,
+}
+
+impl GsDoubleBuffer {
+    #[inline]
+    pub const fn new(fbp0: u16, fbp1: u16, fbw: u8, psm: PixelStorageMode) -> Self {
+        Self {
+            fbp: [fbp0, fbp1],
+            fbw,
+            psm,
+            draw_index: 0,
+        }
+    }
+
+    #[inline]
+    pub const fn draw_fbp(&self) -> u16 {
+        self.fbp[self.draw_index]
+    }
+
+    #[inline]
+    pub const fn display_fbp(&self) -> u16 {
+        self.fbp[self.draw_index ^ 1]
+    }
+
+    #[inline]
+    pub const fn fbw(&self) -> u8 {
+        self.fbw
+    }
+
+    #[inline]
+    pub const fn psm(&self) -> PixelStorageMode {
+        self.psm
+    }
+
+    #[inline]
+    pub fn swap(&mut self) {
+        self.draw_index ^= 1;
+    }
+
+    /// Updates GS `DISPFB2` to display the newly completed back buffer and flips indices.
+    #[cfg(target_arch = "mips")]
+    pub fn present_and_swap(&mut self) {
+        use ps2_hal::gs_priv::{encode_dispfb, GS_DISPFB2};
+        use ps2_hal::mmio;
+        let show_fbp = self.draw_fbp();
+        unsafe {
+            mmio::write_u64(GS_DISPFB2, encode_dispfb(show_fbp, self.fbw, self.psm, 0, 0));
+        }
+        self.swap();
+    }
+}
+
+/// 64-bit state-sorting key to minimize GS `TEX0`/`TEXFLUSH` and VU1 microprogram switches:
+/// `transparent[63] | vu_slot[48..62] | tex_tbp[24..39] | clut_cbp[0..15]`.
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct MaterialKey(u64);
+
+impl MaterialKey {
+    #[inline]
+    pub const fn new(vu_slot: u16, tex_tbp: u16, clut_cbp: u16, transparent: bool) -> Self {
+        let bits = ((transparent as u64) << 63)
+            | (((vu_slot as u64) & 0x7FFF) << 48)
+            | ((tex_tbp as u64) << 24)
+            | (clut_cbp as u64);
+        Self(bits)
+    }
+
+    #[inline]
+    pub const fn raw(self) -> u64 {
+        self.0
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DrawItem {
+    pub key: MaterialKey,
+    pub mesh_id: u32,
+}
+
+impl DrawItem {
+    #[inline]
+    pub const fn new(key: MaterialKey, mesh_id: u32) -> Self {
+        Self { key, mesh_id }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DrawQueueFull;
+
+/// Fixed-capacity, zero-allocation draw queue sorted by `MaterialKey` before DMA emission.
+pub struct DrawQueue<const MAX: usize> {
+    items: [DrawItem; MAX],
+    len: usize,
+}
+
+impl<const MAX: usize> DrawQueue<MAX> {
+    pub const fn new() -> Self {
+        Self {
+            items: [DrawItem {
+                key: MaterialKey(0),
+                mesh_id: 0,
+            }; MAX],
+            len: 0,
+        }
+    }
+
+    #[inline]
+    pub fn clear(&mut self) {
+        self.len = 0;
+    }
+
+    pub fn push(&mut self, item: DrawItem) -> Result<(), DrawQueueFull> {
+        if self.len >= MAX {
+            return Err(DrawQueueFull);
+        }
+        self.items[self.len] = item;
+        self.len += 1;
+        Ok(())
+    }
+
+    /// In-place insertion sort (cache-friendly & O(n) for nearly-sorted frame lists, zero stack/heap overhead).
+    pub fn sort_by_material(&mut self) {
+        let mut i = 1;
+        while i < self.len {
+            let key_item = self.items[i];
+            let mut j = i;
+            while j > 0 && self.items[j - 1].key > key_item.key {
+                self.items[j] = self.items[j - 1];
+                j -= 1;
+            }
+            self.items[j] = key_item;
+            i += 1;
+        }
+    }
+
+    #[inline]
+    pub fn items(&self) -> &[DrawItem] {
+        &self.items[..self.len]
+    }
+}
+
+impl<const MAX: usize> Default for DrawQueue<MAX> {
+    fn default() -> Self {
+        Self::new()
+    }
+}

@@ -1,0 +1,14 @@
+[package]
+name = "ps2-gs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "PlayStation 2 Graphics Synthesizer 4 MB VRAM allocator, texture/CLUT swizzler, double-buffering, and draw sorter"
+
+[dependencies]
+ps2-dma = { path = "../ps2-dma" }
+ps2-formats = { path = "../../shared/ps2-formats" }
+ps2-hal = { path = "../ps2-hal" }
+
+[lints]
+workspace = true

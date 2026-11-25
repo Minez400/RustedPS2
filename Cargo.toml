@@ -5,6 +5,7 @@ members = [
     "crates/runtime/ps2-hal",
     "crates/runtime/ps2-dma",
     "crates/runtime/ps2-vu",
+    "crates/runtime/ps2-gs",
     "crates/tools/ps2-elf-check",
     "crates/tools/ps2-cli",
 ]
