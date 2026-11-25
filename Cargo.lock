@@ -3,6 +3,13 @@
 version = 4
 
 [[package]]
+name = "ps2-cli"
+version = "0.1.0"
+dependencies = [
+ "ps2-elf-check",
+]
+
+[[package]]
 name = "ps2-elf-check"
 version = "0.1.0"
 

@@ -4,6 +4,7 @@ members = [
     "crates/shared/ps2-formats",
     "crates/runtime/ps2-hal",
     "crates/tools/ps2-elf-check",
+    "crates/tools/ps2-cli",
 ]
 exclude = [
     "crates/runtime/examples/hello-ps2",
