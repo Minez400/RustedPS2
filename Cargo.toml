@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/shared/ps2-formats",
+    "crates/runtime/ps2-hal",
     "crates/tools/ps2-elf-check",
 ]
 exclude = [
