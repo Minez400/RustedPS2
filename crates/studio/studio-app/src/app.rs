@@ -1,7 +1,7 @@
 //! Root `StudioApp` docking shell (`egui_dock 0.17`), toolbar, and async PS2 build/run worker.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 
@@ -9,10 +9,12 @@ use eframe::egui::{self, Color32, RichText};
 use egui_dock::{DockArea, DockState, NodeIndex, Style, TabViewer};
 use ps2_cli::builder::{build_and_verify, find_workspace_root};
 use ps2_cli::cook_cmd::run_iso;
-use ps2_cli::doctor::{run_doctor, CheckItem};
+use ps2_cli::doctor::{find_pcsx2, run_doctor, CheckItem};
 use ps2_cli::runner::run_in_emulator;
 use ps2_cli::scaffold::{scaffold_project, ProjectTemplate};
 use studio_core::project::{SceneSnapshot, StudioProject};
+
+use crate::config::StudioConfig;
 
 use crate::nodegraph_panel::{show_nodegraph, NodeGraphState};
 use crate::panels::{
@@ -46,6 +48,7 @@ pub struct StudioApp {
     logs: Vec<String>,
     build_rx: Option<Receiver<String>>,
     build_busy: bool,
+    studio_cfg: StudioConfig,
     pcsx2_path_input: String,
     new_project_dir: String,
     new_project_tpl: ProjectTemplate,
@@ -75,8 +78,23 @@ impl StudioApp {
         let [center, _right] = surface.split_right(center, 0.76, vec![StudioTab::Inspector]);
         let [_left, _center] = surface.split_left(center, 0.22, vec![StudioTab::Hierarchy]);
 
+        let studio_cfg = StudioConfig::load();
+        let pcsx2_path_input = studio_cfg
+            .pcsx2_path
+            .as_deref()
+            .map(str::trim)
+            .filter(|p| !p.is_empty() && Path::new(p).is_file())
+            .map(String::from)
+            .or_else(|| find_pcsx2(None).map(|p| p.display().to_string()))
+            .unwrap_or_default();
+
         let logs = vec![
             format!("RustedPS2 Studio initialized (workspace: {})", workspace_root.display()),
+            if pcsx2_path_input.is_empty() {
+                "PCSX2 not found automatically: click 'Browse PCSX2...' or set PCSX2_PATH.".into()
+            } else {
+                format!("PCSX2 detected: {pcsx2_path_input}")
+            },
             "Ready: edit scene, export .ps2scene / Rust Node Graph, or click Build & Run PCSX2.".into(),
         ];
 
@@ -94,7 +112,8 @@ impl StudioApp {
             logs,
             build_rx: None,
             build_busy: false,
-            pcsx2_path_input: String::new(),
+            studio_cfg,
+            pcsx2_path_input,
             new_project_dir: "target/my-ps2-game".into(),
             new_project_tpl: ProjectTemplate::Game3d,
             inspector_undo_pending: None,
@@ -220,11 +239,32 @@ impl StudioApp {
 
                 ui.separator();
                 ui.label("PCSX2:");
-                ui.add(
+                let pcsx2_edit = ui.add(
                     egui::TextEdit::singleline(&mut self.pcsx2_path_input)
                         .hint_text("auto-detect or path to pcsx2-qt.exe")
                         .desired_width(170.0),
                 );
+                if pcsx2_edit.lost_focus() {
+                    let trimmed = self.pcsx2_path_input.trim().to_string();
+                    self.studio_cfg.pcsx2_path = (!trimmed.is_empty()).then_some(trimmed);
+                    let _ = self.studio_cfg.save();
+                }
+                if ui.button("Browse PCSX2...").clicked() {
+                    let mut dialog = rfd::FileDialog::new().set_title("Select PCSX2 Executable");
+                    #[cfg(windows)]
+                    {
+                        dialog = dialog.add_filter("Executable", &["exe"]);
+                    }
+                    if let Some(picked) = dialog.pick_file() {
+                        let picked_str = picked.display().to_string();
+                        self.pcsx2_path_input = picked_str.clone();
+                        self.studio_cfg.pcsx2_path = Some(picked_str.clone());
+                        match self.studio_cfg.save() {
+                            Ok(()) => self.logs.push(format!("[OK] PCSX2 saved: {picked_str}")),
+                            Err(e) => self.logs.push(format!("[WARN] PCSX2 set, failed saving config: {e}")),
+                        }
+                    }
+                }
             });
 
             // Second compact row: Quick New Project Scaffolder

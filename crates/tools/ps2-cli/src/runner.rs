@@ -20,7 +20,7 @@ pub fn run_in_emulator(
 
     let Some(pcsx2_bin) = find_pcsx2(pcsx2_override) else {
         return Err(format!(
-            "PCSX2 executable not found. Pass --pcsx2 <path/to/pcsx2-qt.exe> or set PCSX2_PATH.\nELF is ready at: {}",
+            "PCSX2 executable not found automatically. Click 'Browse PCSX2...' in Studio (saved to %APPDATA%\\RustedPS2\\studio.cfg), pass --pcsx2 <path/to/pcsx2-qt.exe>, or set PCSX2_PATH.\nELF is ready at: {}",
             artifact.elf_path.display()
         ));
     };

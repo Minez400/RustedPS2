@@ -174,3 +174,46 @@ fn parses_and_scaffolds_all_three_project_templates() {
 
     let _ = fs::remove_dir_all(&temp_root);
 }
+
+#[test]
+fn finds_pcsx2_across_windows_install_roots_and_nested_release_folders() {
+    use ps2_cli::doctor::find_pcsx2_in_roots;
+
+    let temp_root = std::env::temp_dir().join("rustedps2_pcsx2_discovery_test");
+    let _ = fs::remove_dir_all(&temp_root);
+
+    let downloads = temp_root.join("Downloads");
+    let nested_avx2 = downloads.join("pcsx2-v2.2.0-windows-x64-Qt");
+    let prog_files = temp_root.join("Program Files").join("PCSX2");
+    fs::create_dir_all(&nested_avx2).unwrap();
+    fs::create_dir_all(&prog_files).unwrap();
+
+    let avx2_exe = nested_avx2.join("pcsx2-qtx64-avx2.exe");
+    let qt_exe = prog_files.join("pcsx2-qt.exe");
+    fs::write(&avx2_exe, b"MZ").unwrap();
+    fs::write(&qt_exe, b"MZ").unwrap();
+
+    // Discovers exact `pcsx2-qt.exe` inside root candidate directory
+    assert_eq!(
+        find_pcsx2_in_roots(None, None, std::slice::from_ref(&prog_files)),
+        Some(qt_exe.clone())
+    );
+
+    // Discovers extracted GitHub release folder `Downloads/pcsx2-v2.2.0-windows-x64-Qt/pcsx2-qtx64-avx2.exe`
+    assert_eq!(
+        find_pcsx2_in_roots(None, None, std::slice::from_ref(&downloads)),
+        Some(avx2_exe.clone())
+    );
+
+    // Explicit path wins over roots and env override
+    assert_eq!(
+        find_pcsx2_in_roots(
+            Some(&avx2_exe),
+            Some(&qt_exe),
+            std::slice::from_ref(&prog_files),
+        ),
+        Some(avx2_exe)
+    );
+
+    let _ = fs::remove_dir_all(&temp_root);
+}
