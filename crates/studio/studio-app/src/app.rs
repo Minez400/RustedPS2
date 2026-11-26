@@ -239,14 +239,21 @@ impl eframe::App for StudioApp {
         if let Some((dir, tpl)) = show_new_project_modal(ctx, &mut self.new_proj_modal) {
             match scaffold_project(&dir, tpl, Some(&self.workspace_root)) {
                 Ok(manifest) => {
-                    self.logs.push(format!("[OK] Created project: {}", manifest.display()));
-                    self.project.manifest_path = manifest;
-                    self.project.name = dir
+                    let project_name = dir
                         .file_name()
                         .and_then(|s| s.to_str())
                         .unwrap_or("ps2-game")
                         .to_string();
+                    // Reset ALL project state so the viewport shows an empty scene —
+                    // not the previous demo with spinning cubes.
+                    self.project = StudioProject::new_empty(manifest.clone(), project_name.clone());
+                    self.selected_entity = None;
+                    self.selected_light = None;
+                    self.inspector_undo_pending = None;
+                    self.viewport = ViewportState::default();
+                    self.asset_preview.clear();
                     self.cook_ui.rescan(&dir);
+                    self.logs.push(format!("[OK] Created project '{project_name}': {}", manifest.display()));
                 }
                 Err(e) => self.logs.push(format!("[ERR] Scaffold failed: {e}")),
             }

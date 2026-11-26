@@ -25,8 +25,8 @@ pub fn run_in_emulator(
         ));
     };
 
+    // PCSX2 Qt (1.7+/2.x) no longer accepts --elf; pass the ELF as a positional argument.
     let status = ProcessCommand::new(&pcsx2_bin)
-        .arg("--elf")
         .arg(&artifact.elf_path)
         .status()
         .map_err(|e| format!("failed to launch '{}': {e}", pcsx2_bin.display()))?;

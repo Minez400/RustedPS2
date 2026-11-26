@@ -188,6 +188,38 @@ impl StudioProject {
         }
     }
 
+    /// Creates an empty project with a blank scene — used when the user scaffolds a new project.
+    pub fn new_empty(manifest_path: PathBuf, name: String) -> Self {
+        let empty_scene = SceneSnapshot {
+            entities: Vec::new(),
+            lights: Vec::new(),
+            clear_color: [30, 30, 50],
+            ambient_rgb: [0.22, 0.25, 0.30],
+        };
+        let settings = ProjectSettings::default();
+        let initial_scene = NamedScene {
+            name: settings.initial_scene.clone(),
+            snapshot: empty_scene.clone(),
+        };
+
+        Self {
+            name,
+            manifest_path,
+            pcsx2_path: None,
+            video_mode_pal: false,
+            framebuffer_16bit: false,
+            settings,
+            scene: empty_scene,
+            scenes: vec![initial_scene],
+            active_scene_index: 0,
+            layer_visibility_mask: 0xFF,
+            vram_textures: Vec::new(),
+            next_entity_id: 1,
+            undo_stack: Vec::new(),
+            redo_stack: Vec::new(),
+        }
+    }
+
     pub fn push_undo_snapshot(&mut self) {
         self.undo_stack.push(self.scene.clone());
         if self.undo_stack.len() > 64 {

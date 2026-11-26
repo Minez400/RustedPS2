@@ -252,7 +252,9 @@ pub fn render_world_3d_layer<const MAX: usize, const N: usize>(
             let face = CUBE_FACES[f];
             let local_n = Vec4::dir(face.normal[0], face.normal[1], face.normal[2]);
             let view_n = mv.mul_vec4(local_n).normalize3();
-            if view_n.z > -0.15 {
+            // view_n.z > 0 means the face normal points AWAY from the camera (+Z in
+            // view space when camera looks down -Z) — skip back-facing polygons.
+            if view_n.z >= 0.1 {
                 let world_n = model.mul_vec4(local_n).normalize3();
                 let color = world.lights.shade_gouraud(world_n, mesh.tint);
                 if let (Some(v0), Some(v1), Some(v2), Some(v3)) = (
