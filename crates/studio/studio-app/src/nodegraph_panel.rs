@@ -172,7 +172,7 @@ pub fn show_nodegraph(ui: &mut egui::Ui, state: &mut NodeGraphState, export_clic
         ui.separator();
         ui.toggle_value(&mut state.emit_ps2_script_api, "ps2::script API");
         ui.toggle_value(&mut state.show_codegen_preview, "Show Rust Codegen");
-        if ui.button("Export target/scene_logic.rs").clicked() {
+        if ui.button("Export src/scene_logic.rs").clicked() {
             *export_clicked = true;
         }
     });

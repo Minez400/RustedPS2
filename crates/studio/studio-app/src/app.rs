@@ -9,6 +9,7 @@ use ps2_cli::builder::find_workspace_root;
 use ps2_cli::doctor::{find_pcsx2, run_doctor, CheckItem};
 use ps2_cli::scaffold::scaffold_project;
 use studio_core::project::{SceneSnapshot, StudioProject};
+use studio_core::project_io::open_project_from_dir;
 
 use crate::config::StudioConfig;
 use crate::menu_toolbar::{
@@ -16,6 +17,7 @@ use crate::menu_toolbar::{
 };
 use crate::nodegraph_panel::{show_nodegraph, NodeGraphState};
 use crate::panels::assets::{show_assets_browser, AssetBrowserState, AssetPreviewCache};
+use crate::panels::code_editor::{show_code_editor, CodeEditorState};
 use crate::panels::inspector::show_inspector;
 use crate::panels::log_console::show_log_console;
 use crate::panels::memory_iso::{show_memory_and_iso, PineUiState};
@@ -29,6 +31,7 @@ pub enum StudioTab {
     Scenes,
     SceneGraph,
     Viewport,
+    CodeEditor,
     Inspector,
     ProjectSettings,
     Assets,
@@ -46,6 +49,7 @@ pub struct StudioApp {
     pub(crate) selected_entity: Option<usize>,
     pub(crate) selected_light: Option<usize>,
     pub(crate) cook_ui: AssetBrowserState,
+    pub(crate) code_editor: CodeEditorState,
     pub(crate) asset_preview: AssetPreviewCache,
     pub(crate) nodegraph: NodeGraphState,
     pub(crate) pine: PineUiState,
@@ -86,7 +90,7 @@ impl StudioApp {
             "Ready: [W] Move | [E] Rotate | [R] Scale | Click assets for visual preview | ▶ Run.".into(),
         ];
 
-        Self {
+        let mut app = Self {
             new_proj_modal: NewProjectModalState::with_default_parent(&workspace_root),
             workspace_root,
             project,
@@ -96,6 +100,7 @@ impl StudioApp {
             selected_entity: Some(0),
             selected_light: None,
             cook_ui: AssetBrowserState::default(),
+            code_editor: CodeEditorState::default(),
             asset_preview: AssetPreviewCache::default(),
             nodegraph: NodeGraphState::default(),
             pine: PineUiState::default(),
@@ -106,13 +111,44 @@ impl StudioApp {
             studio_cfg,
             pcsx2_path_input,
             inspector_undo_pending: None,
-        }
+        };
+        let initial_root = app.project_root();
+        app.cook_ui.rescan(&initial_root);
+        app.code_editor.scan_project(&initial_root);
+        app
     }
 
-    /// Pyrite64 5-Zone Modular Dock Layout:
-    /// Left-Top: Scenes | Left-Bottom: SceneGraph | Center: Viewport | Right: Inspector/Settings | Bottom: Assets/Memory/Nodes/Log
+    /// Loads any real PS2 Cargo workspace from `dir`, resetting viewport, caches, and code editor cleanly.
+    pub fn open_project_dir(&mut self, dir: &Path) -> Result<(), String> {
+        let loaded = open_project_from_dir(dir)?;
+        self.project = loaded;
+        self.selected_entity = (!self.project.scene.entities.is_empty()).then_some(0);
+        self.selected_light = None;
+        self.inspector_undo_pending = None;
+        self.viewport = ViewportState::default();
+        self.asset_preview.clear();
+        self.pine.cached_disk_sizes = None;
+        self.cook_ui.rescan(dir);
+        self.code_editor.scan_project(dir);
+        self.studio_cfg.push_recent_project(dir);
+        let _ = self.studio_cfg.save();
+        self.logs.push(format!(
+            "[OK] Opened project '{}' ({} entities, {} scene(s))",
+            self.project.name,
+            self.project.scene.entities.len(),
+            self.project.scenes.len()
+        ));
+        Ok(())
+    }
+
+    /// Pyrite64 Modular Dock Layout:
+    /// Left-Top: Scenes | Left-Bottom: SceneGraph | Center: Viewport/Code/NodeGraph | Right: Inspector/Settings | Bottom: Assets/Memory/Log
     pub(crate) fn build_pyrite_dock() -> DockState<StudioTab> {
-        let mut dock_state = DockState::new(vec![StudioTab::Viewport]);
+        let mut dock_state = DockState::new(vec![
+            StudioTab::Viewport,
+            StudioTab::CodeEditor,
+            StudioTab::NodeGraph,
+        ]);
         let surface = dock_state.main_surface_mut();
         let [center, _bottom] = surface.split_below(
             NodeIndex::root(),
@@ -120,7 +156,6 @@ impl StudioApp {
             vec![
                 StudioTab::Assets,
                 StudioTab::MemoryAndIso,
-                StudioTab::NodeGraph,
                 StudioTab::LogConsole,
             ],
         );
@@ -136,12 +171,14 @@ impl StudioApp {
 }
 
 struct StudioTabViewer<'a> {
+    project_root: &'a Path,
     project: &'a mut StudioProject,
     viewport: &'a mut ViewportState,
     scenes_ui: &'a mut ScenesPanelState,
     selected_entity: &'a mut Option<usize>,
     selected_light: &'a mut Option<usize>,
     cook_ui: &'a mut AssetBrowserState,
+    code_editor: &'a mut CodeEditorState,
     asset_preview: &'a mut AssetPreviewCache,
     nodegraph: &'a mut NodeGraphState,
     pine: &'a mut PineUiState,
@@ -161,6 +198,7 @@ impl TabViewer for StudioTabViewer<'_> {
             StudioTab::Scenes => "Scenes".into(),
             StudioTab::SceneGraph => "SceneGraph".into(),
             StudioTab::Viewport => "3D Viewport (PS2 Fidelity)".into(),
+            StudioTab::CodeEditor => "Rust Code (src/)".into(),
             StudioTab::Inspector => "Inspector".into(),
             StudioTab::ProjectSettings => "Project Settings".into(),
             StudioTab::Assets => "Assets".into(),
@@ -192,6 +230,12 @@ impl TabViewer for StudioTabViewer<'_> {
                 self.project,
                 self.selected_entity,
                 self.clear_asset_preview,
+            ),
+            StudioTab::CodeEditor => show_code_editor(
+                ui,
+                self.project_root,
+                self.code_editor,
+                self.logs,
             ),
             StudioTab::Inspector => show_inspector(
                 ui,
@@ -239,21 +283,11 @@ impl eframe::App for StudioApp {
         if let Some((dir, tpl)) = show_new_project_modal(ctx, &mut self.new_proj_modal) {
             match scaffold_project(&dir, tpl, Some(&self.workspace_root)) {
                 Ok(manifest) => {
-                    let project_name = dir
-                        .file_name()
-                        .and_then(|s| s.to_str())
-                        .unwrap_or("ps2-game")
-                        .to_string();
-                    // Reset ALL project state so the viewport shows an empty scene —
-                    // not the previous demo with spinning cubes.
-                    self.project = StudioProject::new_empty(manifest.clone(), project_name.clone());
-                    self.selected_entity = None;
-                    self.selected_light = None;
-                    self.inspector_undo_pending = None;
-                    self.viewport = ViewportState::default();
-                    self.asset_preview.clear();
-                    self.cook_ui.rescan(&dir);
-                    self.logs.push(format!("[OK] Created project '{project_name}': {}", manifest.display()));
+                    if let Err(err) = self.open_project_dir(&dir) {
+                        self.logs.push(format!("[ERR] Created, but open failed: {err}"));
+                    } else {
+                        self.logs.push(format!("[OK] Created project: {}", manifest.display()));
+                    }
                 }
                 Err(e) => self.logs.push(format!("[ERR] Scaffold failed: {e}")),
             }
@@ -287,14 +321,17 @@ impl eframe::App for StudioApp {
             });
         });
 
+        let active_root = self.project_root();
         egui::CentralPanel::default().show(ctx, |ui| {
             let mut viewer = StudioTabViewer {
+                project_root: &active_root,
                 project: &mut self.project,
                 viewport: &mut self.viewport,
                 scenes_ui: &mut self.scenes_ui,
                 selected_entity: &mut self.selected_entity,
                 selected_light: &mut self.selected_light,
                 cook_ui: &mut self.cook_ui,
+                code_editor: &mut self.code_editor,
                 asset_preview: &mut self.asset_preview,
                 nodegraph: &mut self.nodegraph,
                 pine: &mut self.pine,

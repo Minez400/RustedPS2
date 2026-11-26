@@ -7,9 +7,17 @@ use std::path::{Path, PathBuf};
 pub struct StudioConfig {
     pub pcsx2_path: Option<String>,
     pub last_project_dir: Option<String>,
+    pub recent_projects: Vec<String>,
 }
 
 impl StudioConfig {
+    pub fn push_recent_project(&mut self, dir: &Path) {
+        let s = dir.display().to_string();
+        self.recent_projects.retain(|existing| existing != &s);
+        self.recent_projects.insert(0, s.clone());
+        self.recent_projects.truncate(8);
+        self.last_project_dir = Some(s);
+    }
     /// Returns the OS-standard per-user Studio config path.
     pub fn default_config_path() -> PathBuf {
         if let Some(appdata) = std::env::var_os("APPDATA") {
@@ -55,6 +63,9 @@ impl StudioConfig {
             match key.trim() {
                 "pcsx2_path" => cfg.pcsx2_path = Some(val.to_string()),
                 "last_project_dir" => cfg.last_project_dir = Some(val.to_string()),
+                "recent_project" if !cfg.recent_projects.iter().any(|p| p == val) => {
+                    cfg.recent_projects.push(val.to_string());
+                }
                 _ => {}
             }
         }
@@ -80,6 +91,12 @@ impl StudioConfig {
                 out.push_str(&format!("last_project_dir={clean}\n"));
             }
         }
+        for recent in &self.recent_projects {
+            let clean = recent.trim();
+            if !clean.is_empty() {
+                out.push_str(&format!("recent_project={clean}\n"));
+            }
+        }
         fs::write(path, out).map_err(|e| e.to_string())
     }
 }
@@ -98,6 +115,7 @@ mod tests {
         let original = StudioConfig {
             pcsx2_path: Some(r"C:\Emulators\PCSX2\pcsx2-qt.exe".into()),
             last_project_dir: Some(r"F:\Games\MyPs2Title".into()),
+            recent_projects: vec![r"F:\Games\MyPs2Title".into()],
         };
         original.save_to_path(&tmp).expect("save studio cfg");
         let loaded = StudioConfig::load_from_path(&tmp);

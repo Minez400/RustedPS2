@@ -11,9 +11,12 @@ use ps2_cli::cook_cmd::run_iso;
 use ps2_cli::doctor::run_doctor;
 use ps2_cli::runner::run_in_emulator;
 use ps2_cooker::pipeline::{cook_project_assets, PipelineOptions};
+use studio_core::project::StudioProject;
+use studio_core::project_io::save_project_to_disk;
 
 use crate::app::StudioApp;
 use crate::menu_toolbar::StudioCommand;
+use crate::viewport::ViewportState;
 
 impl StudioApp {
     pub(crate) fn spawn_async_task(
@@ -106,11 +109,20 @@ impl StudioApp {
                 self.logs.push("[DOCTOR] Toolchain checks refreshed.".into());
             }
             StudioCommand::SelectDemo(demo) => {
-                self.project.name = demo.clone();
-                self.project.manifest_path = self
+                let dir = self
                     .workspace_root
-                    .join(format!("crates/runtime/examples/{demo}/Cargo.toml"));
-                self.cook_ui.rescan(&self.project_root());
+                    .join(format!("crates/runtime/examples/{demo}"));
+                match self.open_project_dir(&dir) {
+                    Ok(()) => {
+                        if demo == "engine-demo" && self.project.scene.entities.is_empty() {
+                            self.project = StudioProject::demo_default(self.workspace_root.clone());
+                            self.selected_entity = Some(0);
+                            self.selected_light = None;
+                            self.viewport = ViewportState::default();
+                        }
+                    }
+                    Err(e) => self.logs.push(format!("[ERR] Cannot open example '{demo}': {e}")),
+                }
             }
             StudioCommand::Quit => {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -123,52 +135,45 @@ impl StudioApp {
             .set_title("Open RustedPS2 Project Folder")
             .pick_folder()
         {
-            let manifest = dir.join("Cargo.toml");
-            if manifest.is_file() {
-                self.project.name = dir
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("ps2-game")
-                    .to_string();
-                self.project.manifest_path = manifest.clone();
-                self.studio_cfg.last_project_dir = Some(dir.display().to_string());
-                let _ = self.studio_cfg.save();
-                self.cook_ui.rescan(&dir);
-                self.logs.push(format!("[OK] Opened project: {}", manifest.display()));
-            } else {
-                self.logs.push(format!("[ERR] No Cargo.toml found in {}", dir.display()));
+            if let Err(e) = self.open_project_dir(&dir) {
+                self.logs.push(format!("[ERR] {e}"));
             }
         }
     }
 
     fn save_active_scene(&mut self) {
-        let target_dir = self.project_root().join("target");
-        let _ = fs::create_dir_all(&target_dir);
-        let out_path = target_dir.join(format!("{}.ps2scene", self.project.name));
-        let bytes = self.project.export_ps2scene_bytes();
-        match fs::write(&out_path, &bytes) {
-            Ok(()) => self.logs.push(format!(
-                "[OK] Saved {} ({} bytes, {} entities)",
-                out_path.display(),
-                bytes.len(),
+        if self.code_editor.dirty {
+            match self.code_editor.save_active_file() {
+                Ok(p) => self.logs.push(format!("[CODE] Saved {}", p.display())),
+                Err(e) => self.logs.push(format!("[ERR] Code save failed: {e}")),
+            }
+        }
+        match save_project_to_disk(&mut self.project) {
+            Ok(files) => self.logs.push(format!(
+                "[OK] Saved {} file(s) ({} entities in active scene)",
+                files.len(),
                 self.project.scene.entities.len()
             )),
-            Err(e) => self.logs.push(format!("[ERR] Failed to write .ps2scene: {e}")),
+            Err(e) => self.logs.push(format!("[ERR] Failed saving project: {e}")),
         }
     }
 
     fn save_nodegraph_code(&mut self) {
-        let target_dir = self.project_root().join("target");
-        let _ = fs::create_dir_all(&target_dir);
+        let root = self.project_root();
+        let src_dir = root.join("src");
+        let _ = fs::create_dir_all(&src_dir);
         let spec = self.nodegraph.to_graph_spec();
         let code = if self.nodegraph.emit_ps2_script_api {
             spec.generate_ps2_script_module("SceneScript")
         } else {
             spec.generate_rust_module()
         };
-        let out_path = target_dir.join("scene_logic.rs");
+        let out_path = src_dir.join("scene_logic.rs");
         match fs::write(&out_path, code) {
-            Ok(()) => self.logs.push(format!("[OK] Exported Node Graph -> {}", out_path.display())),
+            Ok(()) => {
+                self.code_editor.scan_project(&root);
+                self.logs.push(format!("[OK] Exported Node Graph -> {}", out_path.display()));
+            }
             Err(e) => self.logs.push(format!("[ERR] Failed exporting Node Graph: {e}")),
         }
     }

@@ -168,6 +168,15 @@ fn parses_and_scaffolds_all_three_project_templates() {
         assert!(dir.join("build.rs").is_file());
         assert!(dir.join("rps2.toml").is_file());
         assert!(dir.join("src/main.rs").is_file());
+        assert!(dir.join(".vscode/settings.json").is_file());
+        let vscode = fs::read_to_string(dir.join(".vscode/settings.json")).unwrap();
+        assert!(vscode.contains("mipsel-sony-ps2-llvm.json"));
+        assert!(vscode.contains("build-std"));
+        let rps2 = fs::read_to_string(dir.join("rps2.toml")).unwrap();
+        assert!(rps2.contains("ee_ram_profile"));
+        assert!(rps2.contains("initial_scene"));
+        let build_rs = fs::read_to_string(dir.join("build.rs")).unwrap();
+        assert!(build_rs.contains("rustedps2_scenes.rs"));
         let toml = fs::read_to_string(&manifest).unwrap();
         assert_eq!(parse_package_name_from_cargo_toml(&toml).as_deref(), Some(name));
     }

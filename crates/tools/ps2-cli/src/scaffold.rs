@@ -59,8 +59,21 @@ pub fn scaffold_project(
 
     fs::create_dir_all(target_dir.join("src")).map_err(|e| e.to_string())?;
     fs::create_dir_all(target_dir.join("assets")).map_err(|e| e.to_string())?;
+    fs::create_dir_all(target_dir.join("scenes")).map_err(|e| e.to_string())?;
+    fs::create_dir_all(target_dir.join(".vscode")).map_err(|e| e.to_string())?;
 
     let sdk_slash = sdk_root.to_string_lossy().replace('\\', "/");
+    let target_spec = format!("{sdk_slash}/toolchains/targets/mipsel-sony-ps2-llvm.json");
+
+    let vscode_settings = format!(
+        r#"{{
+  "rust-analyzer.cargo.target": "{target_spec}",
+  "rust-analyzer.cargo.extraArgs": ["-Z", "build-std=core"],
+  "rust-analyzer.check.command": "check",
+  "rust-analyzer.check.extraArgs": ["--target", "{target_spec}", "-Z", "build-std=core"]
+}}
+"#
+    );
 
     let cargo_toml = format!(
         r#"[package]
@@ -89,6 +102,7 @@ panic = "abort"
     println!("cargo:rerun-if-changed={{ld_script}}");
     println!("cargo:rustc-link-arg=-T{{ld_script}}");
 
+    let out_dir = std::env::var("OUT_DIR").expect("OUT_DIR");
     let cooked_rpak = std::path::Path::new("target/cooked/data.rpak");
     println!("cargo:rerun-if-changed=assets");
     println!("cargo:rerun-if-changed=target/cooked/data.rpak");
@@ -96,24 +110,46 @@ panic = "abort"
         let abs = std::fs::canonicalize(cooked_rpak).expect("canonical data.rpak");
         let clean = abs.to_string_lossy();
         let clean = clean.strip_prefix(r"\\?\").unwrap_or(&clean).replace('\\', "/");
-        let out_dir = std::env::var("OUT_DIR").expect("OUT_DIR");
         let rs = format!("pub static RPAK_BYTES: &[u8] = include_bytes!(\"{{clean}}\");\n");
         let _ = std::fs::write(std::path::Path::new(&out_dir).join("rustedps2_rpak.rs"), rs);
     }}
+
+    println!("cargo:rerun-if-changed=scenes");
+    let main_scene = std::path::Path::new("scenes/Scene_Main.ps2scene");
+    let scene_rs = if main_scene.is_file() {{
+        let abs = std::fs::canonicalize(main_scene).expect("canonical Scene_Main.ps2scene");
+        let clean = abs.to_string_lossy();
+        let clean = clean.strip_prefix(r"\\?\").unwrap_or(&clean).replace('\\', "/");
+        format!("pub static SCENE_MAIN_BYTES: Option<&[u8]> = Some(include_bytes!(\"{{clean}}\"));\n")
+    }} else {{
+        "pub static SCENE_MAIN_BYTES: Option<&[u8]> = None;\n".to_string()
+    }};
+    let _ = std::fs::write(std::path::Path::new(&out_dir).join("rustedps2_scenes.rs"), scene_rs);
 }}
 "#
     );
 
+    let (default_res, fb16) = match template {
+        ProjectTemplate::Game2d => ("320x224", true),
+        _ => ("640x448", false),
+    };
     let rps2_toml = format!(
         r#"[project]
 name = "{crate_name}"
 template = "{}"
 video_mode = "ntsc"
 title_id = "SLUS_999.00"
+initial_scene = "Scene_Main"
+resolution = "{default_res}"
+fb_16bit = {fb16}
+flicker_filter = true
+ee_ram_profile = "32mb"
 "#,
         template.as_str()
     );
 
+    fs::write(target_dir.join(".vscode/settings.json"), vscode_settings)
+        .map_err(|e| e.to_string())?;
     fs::write(target_dir.join("Cargo.toml"), cargo_toml).map_err(|e| e.to_string())?;
     fs::write(target_dir.join("build.rs"), build_rs).map_err(|e| e.to_string())?;
     fs::write(target_dir.join("rps2.toml"), rps2_toml).map_err(|e| e.to_string())?;
