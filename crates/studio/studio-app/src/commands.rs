@@ -11,12 +11,10 @@ use ps2_cli::cook_cmd::run_iso;
 use ps2_cli::doctor::run_doctor;
 use ps2_cli::runner::spawn_in_emulator;
 use ps2_cooker::pipeline::{cook_project_assets, PipelineOptions};
-use studio_core::project::StudioProject;
 use studio_core::project_io::save_project_to_disk;
 
 use crate::app::StudioApp;
 use crate::menu_toolbar::StudioCommand;
-use crate::viewport::ViewportState;
 
 impl StudioApp {
     pub(crate) fn spawn_async_task(
@@ -59,6 +57,9 @@ impl StudioApp {
 
     pub(crate) fn handle_command(&mut self, ctx: &egui::Context, cmd: StudioCommand) {
         match cmd {
+            StudioCommand::ReturnToLauncher => {
+                self.return_to_launcher();
+            }
             StudioCommand::OpenNewProjectModal => {
                 self.new_proj_modal.open = true;
                 self.new_proj_modal.error_msg = None;
@@ -113,20 +114,7 @@ impl StudioApp {
                 self.logs.push("[DOCTOR] Toolchain checks refreshed.".into());
             }
             StudioCommand::SelectDemo(demo) => {
-                let dir = self
-                    .workspace_root
-                    .join(format!("crates/runtime/examples/{demo}"));
-                match self.open_project_dir(&dir) {
-                    Ok(()) => {
-                        if demo == "engine-demo" && self.project.scene.entities.is_empty() {
-                            self.project = StudioProject::demo_default(self.workspace_root.clone());
-                            self.selected_entity = Some(0);
-                            self.selected_light = None;
-                            self.viewport = ViewportState::default();
-                        }
-                    }
-                    Err(e) => self.logs.push(format!("[ERR] Cannot open example '{demo}': {e}")),
-                }
+                self.open_example_project(&demo);
             }
             StudioCommand::Quit => {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);

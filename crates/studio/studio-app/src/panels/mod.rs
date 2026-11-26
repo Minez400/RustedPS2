@@ -1,6 +1,9 @@
+pub mod asset_cooker;
 pub mod assets;
 pub mod code_editor;
 pub mod inspector;
+pub mod launcher;
+pub mod layers_panel;
 pub mod log_console;
 pub mod memory_iso;
 pub mod project_settings;

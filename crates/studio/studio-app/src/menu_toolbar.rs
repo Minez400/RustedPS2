@@ -1,4 +1,5 @@
-//! Pyrite64-inspired top MenuBar, clean single-row `▶ Run` Toolbar, and centered `New Project...` modal.
+//! Pyrite64-inspired minimal MenuBar (`Project | Edit | Build | View`) + right quick-build strip
+//! and centered `New Project...` modal.
 
 use std::path::{Path, PathBuf};
 
@@ -6,8 +7,11 @@ use eframe::egui::{self, Color32, RichText};
 use ps2_cli::scaffold::ProjectTemplate;
 use studio_core::project::StudioProject;
 
+use crate::theme::{PYRITE_ACCENT_GOLD, PYRITE_BG_DARK};
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StudioCommand {
+    ReturnToLauncher,
     OpenNewProjectModal,
     OpenProjectFolder,
     SaveScene,
@@ -68,192 +72,173 @@ pub fn validate_new_project_inputs(name: &str, parent_dir: &str) -> Result<PathB
 pub fn show_menu_and_toolbar(
     ctx: &egui::Context,
     project: &StudioProject,
-    modal: &mut NewProjectModalState,
+    _modal: &mut NewProjectModalState,
     build_busy: bool,
     pcsx2_path: &str,
 ) -> Option<StudioCommand> {
     let mut cmd: Option<StudioCommand> = None;
 
-    egui::TopBottomPanel::top("pyrite_menu_bar").show(ctx, |ui| {
-        egui::MenuBar::new().ui(ui, |ui| {
-            ui.menu_button("File", |ui| {
-                if ui.button("New Project...").clicked() {
-                    cmd = Some(StudioCommand::OpenNewProjectModal);
-                    ui.close();
-                }
-                if ui.button("Open Project...").clicked() {
-                    cmd = Some(StudioCommand::OpenProjectFolder);
-                    ui.close();
-                }
-                ui.separator();
-                if ui.button("Save Scene (.ps2scene)   Ctrl+S").clicked() {
-                    cmd = Some(StudioCommand::SaveScene);
-                    ui.close();
-                }
-                if ui.button("Export Node Graph (.rs)").clicked() {
-                    cmd = Some(StudioCommand::SaveNodeGraph);
-                    ui.close();
-                }
-                ui.separator();
-                if ui.button("Quit").clicked() {
-                    cmd = Some(StudioCommand::Quit);
-                    ui.close();
-                }
-            });
-
-            ui.menu_button("Project", |ui| {
-                if ui.add_enabled(!build_busy, egui::Button::new("Cook Project Assets (.rpak)")).clicked() {
-                    cmd = Some(StudioCommand::CookAssets);
-                    ui.close();
-                }
-                if ui.button("Reset Layout (Pyrite64 Default)").clicked() {
-                    cmd = Some(StudioCommand::ResetLayout);
-                    ui.close();
-                }
-            });
-
-            ui.menu_button("Scene", |ui| {
-                if ui.button("+ Add Cube Entity").clicked() {
-                    cmd = Some(StudioCommand::AddCube);
-                    ui.close();
-                }
-                if ui.button("Delete Selected Entity").clicked() {
-                    cmd = Some(StudioCommand::DeleteSelected);
-                    ui.close();
-                }
-                ui.separator();
-                if ui.button("Undo   Ctrl+Z").clicked() {
-                    cmd = Some(StudioCommand::Undo);
-                    ui.close();
-                }
-                if ui.button("Redo   Ctrl+Y").clicked() {
-                    cmd = Some(StudioCommand::Redo);
-                    ui.close();
-                }
-            });
-
-            ui.menu_button("Build", |ui| {
-                if ui.add_enabled(!build_busy, egui::Button::new("Build ELF (Release)")).clicked() {
-                    cmd = Some(StudioCommand::BuildElf { release: true });
-                    ui.close();
-                }
-                if ui.add_enabled(!build_busy, egui::Button::new("Build ELF (Debug)")).clicked() {
-                    cmd = Some(StudioCommand::BuildElf { release: false });
-                    ui.close();
-                }
-                if ui.add_enabled(!build_busy, egui::Button::new("Export Bootable ISO9660")).clicked() {
-                    cmd = Some(StudioCommand::ExportIso);
-                    ui.close();
-                }
-                ui.separator();
-                if ui.button("Run Toolchain Doctor").clicked() {
-                    cmd = Some(StudioCommand::RunDoctor);
-                    ui.close();
-                }
-            });
-
-            ui.menu_button("Emulator", |ui| {
-                if ui.add_enabled(!build_busy, egui::Button::new("▶ Build & Run in PCSX2")).clicked() {
-                    cmd = Some(StudioCommand::RunPcsx2);
-                    ui.close();
-                }
-                if ui.button("Configure PCSX2 Path...").clicked() {
-                    cmd = Some(StudioCommand::ConfigurePcsx2);
-                    ui.close();
-                }
-                if ui.button("Clear Saved PCSX2 Path").clicked() {
-                    cmd = Some(StudioCommand::ClearPcsx2);
-                    ui.close();
-                }
-            });
-        });
-    });
-
-    egui::TopBottomPanel::top("pyrite_toolbar").show(ctx, |ui| {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(
-                RichText::new("RUSTEDPS2")
-                    .strong()
-                    .color(Color32::from_rgb(90, 205, 255)),
-            );
-            ui.separator();
-
-            if ui.button("Undo").clicked() {
-                cmd = Some(StudioCommand::Undo);
-            }
-            if ui.button("Redo").clicked() {
-                cmd = Some(StudioCommand::Redo);
-            }
-            if ui.button("Save").clicked() {
-                cmd = Some(StudioCommand::SaveScene);
-            }
-            ui.separator();
-
-            egui::ComboBox::from_id_salt("target_demo_select")
-                .selected_text(&project.name)
-                .show_ui(ui, |ui| {
-                    for demo in [
-                        "engine-demo",
-                        "text-and-hud",
-                        "layers-2d-3d",
-                        "assets-and-save",
-                        "cube-3d",
-                        "hello-ps2",
-                    ] {
-                        if ui.selectable_label(project.name == demo, demo).clicked() {
-                            cmd = Some(StudioCommand::SelectDemo(demo.into()));
+    egui::TopBottomPanel::top("pyrite_menu_bar")
+        .frame(egui::Frame::NONE.fill(PYRITE_BG_DARK).inner_margin(egui::Margin::symmetric(8, 4)))
+        .show(ctx, |ui| {
+            egui::MenuBar::new().ui(ui, |ui| {
+                ui.menu_button("Project", |ui| {
+                    if ui.button("Welcome Hub / Switch Project...").clicked() {
+                        cmd = Some(StudioCommand::ReturnToLauncher);
+                        ui.close();
+                    }
+                    if ui.button("New Project...").clicked() {
+                        cmd = Some(StudioCommand::OpenNewProjectModal);
+                        ui.close();
+                    }
+                    if ui.button("Open Project...").clicked() {
+                        cmd = Some(StudioCommand::OpenProjectFolder);
+                        ui.close();
+                    }
+                    ui.separator();
+                    if ui.button("Save All (rps2.toml, Scenes, Code)   Ctrl+S").clicked() {
+                        cmd = Some(StudioCommand::SaveScene);
+                        ui.close();
+                    }
+                    if ui.button("Export Node Graph -> src/scene_logic.rs").clicked() {
+                        cmd = Some(StudioCommand::SaveNodeGraph);
+                        ui.close();
+                    }
+                    ui.separator();
+                    ui.menu_button("Open Example", |ui| {
+                        for demo in [
+                            "engine-demo",
+                            "cube-3d",
+                            "text-and-hud",
+                            "layers-2d-3d",
+                            "assets-and-save",
+                            "hello-ps2",
+                        ] {
+                            if ui.selectable_label(project.name == demo, demo).clicked() {
+                                cmd = Some(StudioCommand::SelectDemo(demo.into()));
+                                ui.close();
+                            }
                         }
+                    });
+                    ui.separator();
+                    if ui.button("Quit").clicked() {
+                        cmd = Some(StudioCommand::Quit);
+                        ui.close();
                     }
                 });
 
-            if ui
-                .add_enabled(!build_busy, egui::Button::new("Cook & Build"))
-                .clicked()
-            {
-                cmd = Some(StudioCommand::BuildElf { release: true });
-            }
+                ui.menu_button("Edit", |ui| {
+                    if ui.button("Undo   Ctrl+Z").clicked() {
+                        cmd = Some(StudioCommand::Undo);
+                        ui.close();
+                    }
+                    if ui.button("Redo   Ctrl+Y").clicked() {
+                        cmd = Some(StudioCommand::Redo);
+                        ui.close();
+                    }
+                    ui.separator();
+                    if ui.button("+ Add Cube Entity").clicked() {
+                        cmd = Some(StudioCommand::AddCube);
+                        ui.close();
+                    }
+                    if ui.button("Delete Selected   Del").clicked() {
+                        cmd = Some(StudioCommand::DeleteSelected);
+                        ui.close();
+                    }
+                });
 
-            if ui
-                .add_enabled(
-                    !build_busy,
-                    egui::Button::new(
-                        RichText::new("▶ Run")
-                            .strong()
-                            .color(Color32::from_rgb(115, 245, 165)),
-                    ),
-                )
-                .clicked()
-            {
-                cmd = Some(StudioCommand::RunPcsx2);
-            }
+                ui.menu_button("Build", |ui| {
+                    if ui.add_enabled(!build_busy, egui::Button::new("Cook Project Assets (.rpak)")).clicked() {
+                        cmd = Some(StudioCommand::CookAssets);
+                        ui.close();
+                    }
+                    if ui.add_enabled(!build_busy, egui::Button::new("Build ELF (Release)")).clicked() {
+                        cmd = Some(StudioCommand::BuildElf { release: true });
+                        ui.close();
+                    }
+                    if ui.add_enabled(!build_busy, egui::Button::new("Build ELF (Debug)")).clicked() {
+                        cmd = Some(StudioCommand::BuildElf { release: false });
+                        ui.close();
+                    }
+                    if ui.add_enabled(!build_busy, egui::Button::new("▶ Build & Run in PCSX2")).clicked() {
+                        cmd = Some(StudioCommand::RunPcsx2);
+                        ui.close();
+                    }
+                    if ui.add_enabled(!build_busy, egui::Button::new("Export Bootable ISO9660")).clicked() {
+                        cmd = Some(StudioCommand::ExportIso);
+                        ui.close();
+                    }
+                    ui.separator();
+                    if ui.button("Configure PCSX2 Executable...").clicked() {
+                        cmd = Some(StudioCommand::ConfigurePcsx2);
+                        ui.close();
+                    }
+                    if ui.button("Clear Saved PCSX2 Path").clicked() {
+                        cmd = Some(StudioCommand::ClearPcsx2);
+                        ui.close();
+                    }
+                    if ui.button("Run Toolchain Doctor").clicked() {
+                        cmd = Some(StudioCommand::RunDoctor);
+                        ui.close();
+                    }
+                });
 
-            if ui
-                .add_enabled(!build_busy, egui::Button::new("ISO"))
-                .clicked()
-            {
-                cmd = Some(StudioCommand::ExportIso);
-            }
+                ui.menu_button("View", |ui| {
+                    if ui.button("Reset Layout (Pyrite64 Default)").clicked() {
+                        cmd = Some(StudioCommand::ResetLayout);
+                        ui.close();
+                    }
+                });
 
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("Browse PCSX2...").clicked() {
-                    cmd = Some(StudioCommand::ConfigurePcsx2);
-                }
-                let pcsx2_label = if pcsx2_path.trim().is_empty() {
-                    RichText::new("PCSX2: Not Found").color(Color32::from_rgb(255, 185, 95))
-                } else {
-                    let exe_name = Path::new(pcsx2_path)
-                        .file_name()
-                        .and_then(|s| s.to_str())
-                        .unwrap_or("pcsx2-qt.exe");
-                    RichText::new(format!("PCSX2: {exe_name}")).color(Color32::from_rgb(130, 230, 175))
-                };
-                ui.label(pcsx2_label);
-                if modal.open {
-                    ui.weak("[Modal Open]");
-                }
+                ui.separator();
+                ui.label(
+                    RichText::new(&project.name)
+                        .strong()
+                        .color(PYRITE_ACCENT_GOLD),
+                );
+
+                // Clean slim action buttons on the right
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button("Hub").on_hover_text("Return to Welcome Hub").clicked() {
+                        cmd = Some(StudioCommand::ReturnToLauncher);
+                    }
+                    let pcsx2_label = if pcsx2_path.trim().is_empty() {
+                        RichText::new("Set PCSX2").color(Color32::from_rgb(255, 185, 95))
+                    } else {
+                        let exe_name = Path::new(pcsx2_path)
+                            .file_name()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or("pcsx2-qt.exe");
+                        RichText::new(exe_name).color(Color32::from_rgb(130, 230, 175))
+                    };
+                    if ui.button(pcsx2_label).on_hover_text("Configure PCSX2 Path").clicked() {
+                        cmd = Some(StudioCommand::ConfigurePcsx2);
+                    }
+                    if ui.add_enabled(!build_busy, egui::Button::new("ISO")).clicked() {
+                        cmd = Some(StudioCommand::ExportIso);
+                    }
+                    if ui
+                        .add_enabled(
+                            !build_busy,
+                            egui::Button::new(
+                                RichText::new("▶ Run")
+                                    .strong()
+                                    .color(Color32::from_rgb(115, 245, 165)),
+                            ),
+                        )
+                        .clicked()
+                    {
+                        cmd = Some(StudioCommand::RunPcsx2);
+                    }
+                    if ui.add_enabled(!build_busy, egui::Button::new("Build")).clicked() {
+                        cmd = Some(StudioCommand::BuildElf { release: true });
+                    }
+                    if ui.button("Save").clicked() {
+                        cmd = Some(StudioCommand::SaveScene);
+                    }
+                });
             });
         });
-    });
 
     cmd
 }
@@ -269,13 +254,13 @@ pub fn show_new_project_modal(
     let mut create_target: Option<(PathBuf, ProjectTemplate)> = None;
     let mut keep_open = modal.open;
 
-    egui::Window::new("New RustedPS2 Project")
+    egui::Window::new("Create RustedPS2 Project")
         .open(&mut keep_open)
         .collapsible(false)
         .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
         .show(ctx, |ui| {
-            ui.set_min_width(420.0);
+            ui.set_min_width(430.0);
             ui.horizontal(|ui| {
                 ui.label("Project Name:");
                 ui.text_edit_singleline(&mut modal.project_name);

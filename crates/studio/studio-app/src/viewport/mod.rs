@@ -123,6 +123,75 @@ pub fn pick_entity_at_cursor(
     best.map(|(idx, _)| idx)
 }
 
+/// Projects world `+X`, `+Y`, `+Z` unit axes into normalized viewport screen 2D `(dx, dy)` vectors
+/// for the Pyrite64-style top-right camera orientation gizmo.
+pub fn compute_axis_indicator_endpoints(yaw: f32, pitch: f32) -> [(f32, f32); 3] {
+    let cam_dir = Vec4::new(
+        pitch.cos() * yaw.sin(),
+        pitch.sin(),
+        pitch.cos() * yaw.cos(),
+        0.0,
+    );
+    let forward = Vec4::new(-cam_dir.x, -cam_dir.y, -cam_dir.z, 0.0).normalize3();
+    let world_up = Vec4::dir(0.0, 1.0, 0.0);
+    let right = forward.cross3(world_up).normalize3();
+    let up = right.cross3(forward).normalize3();
+
+    let project_axis = |ax: Vec4| (ax.dot3(right), -ax.dot3(up));
+    [
+        project_axis(Vec4::dir(1.0, 0.0, 0.0)),
+        project_axis(Vec4::dir(0.0, 1.0, 0.0)),
+        project_axis(Vec4::dir(0.0, 0.0, 1.0)),
+    ]
+}
+
+fn draw_orientation_axis_gizmo(
+    ui: &egui::Ui,
+    painter: &egui::Painter,
+    rect: Rect,
+    state: &mut ViewportState,
+) -> bool {
+    let center = rect.right_top() + Vec2::new(-44.0, 44.0);
+    let radius = 24.0;
+    let endpoints = compute_axis_indicator_endpoints(state.yaw, state.pitch);
+    let specs = [
+        ("X", Color32::from_rgb(235, 86, 86), 1.570_796_4_f32, 0.0_f32),
+        ("Y", Color32::from_rgb(92, 218, 118), 0.0_f32, 1.32_f32),
+        ("Z", Color32::from_rgb(86, 158, 245), 0.0_f32, 0.0_f32),
+    ];
+
+    painter.circle_filled(
+        center,
+        34.0,
+        Color32::from_rgba_unmultiplied(24, 27, 34, 175),
+    );
+
+    let mut snapped = false;
+    for (i, ((dx, dy), (label, col, snap_yaw, snap_pitch))) in
+        endpoints.iter().zip(specs.iter()).enumerate()
+    {
+        let tip = center + Vec2::new(dx * radius, dy * radius);
+        painter.line_segment([center, tip], Stroke::new(2.0_f32, *col));
+        painter.circle_filled(tip, 8.5, *col);
+        painter.text(
+            tip,
+            egui::Align2::CENTER_CENTER,
+            *label,
+            egui::FontId::proportional(10.0),
+            Color32::BLACK,
+        );
+
+        let hit_rect = Rect::from_center_size(tip, Vec2::splat(18.0));
+        let resp = ui.interact(hit_rect, ui.id().with(("axis_gizmo", i)), Sense::click());
+        if resp.clicked() {
+            state.yaw = *snap_yaw;
+            state.pitch = *snap_pitch;
+            snapped = true;
+        }
+    }
+    snapped
+}
+
 pub fn show_viewport(
     ui: &mut egui::Ui,
     state: &mut ViewportState,
@@ -402,6 +471,8 @@ pub fn show_viewport(
             Color32::from_rgba_unmultiplied(155, 225, 255, 200),
         );
     }
+
+    draw_orientation_axis_gizmo(ui, &painter, rect, state);
 }
 
 fn draw_floor_grid(painter: &egui::Painter, vp: &Mat4, rect: Rect) {

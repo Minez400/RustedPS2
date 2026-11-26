@@ -1,18 +1,39 @@
-//! Project Asset Browser (`assets/` & `target/cooked/`), visual preview loader, and cooker actions.
+//! Pyrite64-style `Files` browser: left category rail (`Scenes | Assets | Scripts | Cooker`),
+//! live thumbnail tile grid, and manual asset cooker tools.
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use eframe::egui::{self, Color32, RichText};
-use ps2_cli::cook_cmd::{run_cook_audio, run_cook_font, run_cook_mesh, run_cook_tex};
-use ps2_cooker::pipeline::{cook_project_assets, PipelineOptions};
+use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use ps2_cooker::preview::decode_asset_preview_file;
-use ps2_formats::PixelStorageMode;
-use studio_core::project::{StudioProject, VramTextureEntry};
+use studio_core::project::StudioProject;
+
+use crate::panels::asset_cooker::show_asset_cooker_tools;
+use crate::theme::{
+    PYRITE_ACCENT_BLUE, PYRITE_ACCENT_GOLD, PYRITE_BG_DARK, PYRITE_BORDER, PYRITE_CARD_BG,
+    PYRITE_CARD_HEADER, PYRITE_TEXT_BRIGHT, PYRITE_TEXT_MUTED,
+};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FileCategory {
+    Scenes,
+    #[default]
+    Assets,
+    Scripts,
+    Cooker,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FileBrowserAction {
+    OpenedAsset,
+    OpenScript(PathBuf),
+    OpenScene(String),
+}
 
 #[derive(Clone, Debug)]
 pub struct ScannedAsset {
-    pub label: String,
+    pub name: String,
     pub category: &'static str,
     pub path: PathBuf,
     pub size_bytes: u64,
@@ -26,6 +47,7 @@ pub struct AssetPreviewCache {
     pub size_bytes: u64,
     pub texture: Option<egui::TextureHandle>,
     pub info_note: Option<String>,
+    pub thumbnails: HashMap<PathBuf, Option<egui::TextureHandle>>,
 }
 
 impl AssetPreviewCache {
@@ -45,6 +67,7 @@ impl AssetPreviewCache {
                 );
                 self.dimensions = (decoded.width, decoded.height);
                 self.summary = decoded.summary;
+                self.thumbnails.insert(path.to_path_buf(), Some(tex.clone()));
                 self.texture = Some(tex);
                 self.info_note = None;
             }
@@ -61,6 +84,31 @@ impl AssetPreviewCache {
         }
     }
 
+    pub fn thumbnail_for(&mut self, ctx: &egui::Context, path: &Path, cat: &str) -> Option<egui::TextureHandle> {
+        if cat != "[IMG]" && cat != "[FONT]" {
+            return None;
+        }
+        if let Some(cached) = self.thumbnails.get(path) {
+            return cached.clone();
+        }
+        if self.thumbnails.len() > 64 {
+            self.thumbnails.clear();
+        }
+        let loaded = decode_asset_preview_file(path).ok().map(|decoded| {
+            let img = egui::ColorImage::from_rgba_unmultiplied(
+                [decoded.width as usize, decoded.height as usize],
+                &decoded.rgba,
+            );
+            ctx.load_texture(
+                format!("asset_thumb:{}", path.display()),
+                img,
+                egui::TextureOptions::NEAREST,
+            )
+        });
+        self.thumbnails.insert(path.to_path_buf(), loaded.clone());
+        loaded
+    }
+
     pub fn clear(&mut self) {
         self.selected_path = None;
         self.texture = None;
@@ -69,6 +117,7 @@ impl AssetPreviewCache {
 }
 
 pub struct AssetBrowserState {
+    pub active_category: FileCategory,
     pub input_path: String,
     pub output_path: String,
     pub tex_psm: String,
@@ -77,11 +126,13 @@ pub struct AssetBrowserState {
     pub new_tex_size: u16,
     pub scanned_root: Option<PathBuf>,
     pub scanned_items: Vec<ScannedAsset>,
+    pub scanned_scripts: Vec<ScannedAsset>,
 }
 
 impl Default for AssetBrowserState {
     fn default() -> Self {
         Self {
+            active_category: FileCategory::Assets,
             input_path: "assets/hero.png".into(),
             output_path: "target/cooked/hero.ps2tex".into(),
             tex_psm: "psmt8".into(),
@@ -90,6 +141,7 @@ impl Default for AssetBrowserState {
             new_tex_size: 128,
             scanned_root: None,
             scanned_items: Vec::new(),
+            scanned_scripts: Vec::new(),
         }
     }
 }
@@ -98,14 +150,15 @@ impl AssetBrowserState {
     pub fn rescan(&mut self, project_root: &Path) {
         self.scanned_root = Some(project_root.to_path_buf());
         self.scanned_items.clear();
+        self.scanned_scripts.clear();
         for sub in ["assets", "target/cooked"] {
-            let dir = project_root.join(sub);
-            collect_dir(&dir, sub, &mut self.scanned_items);
+            collect_dir(&project_root.join(sub), &mut self.scanned_items);
         }
+        collect_dir(&project_root.join("src"), &mut self.scanned_scripts);
     }
 }
 
-fn collect_dir(dir: &Path, prefix: &str, out: &mut Vec<ScannedAsset>) {
+fn collect_dir(dir: &Path, out: &mut Vec<ScannedAsset>) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
@@ -117,7 +170,7 @@ fn collect_dir(dir: &Path, prefix: &str, out: &mut Vec<ScannedAsset>) {
         };
         if path.is_dir() {
             if name != "cache" {
-                collect_dir(&path, &format!("{prefix}/{name}"), out);
+                collect_dir(&path, out);
             }
             continue;
         }
@@ -135,11 +188,12 @@ fn collect_dir(dir: &Path, prefix: &str, out: &mut Vec<ScannedAsset>) {
             "glb" | "gltf" | "ps2mesh" => "[3D]",
             "wav" | "vag" => "[AUDIO]",
             "rpak" => "[RPAK]",
+            "rs" => "[RUST]",
             _ => "[FILE]",
         };
         let size_bytes = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
         out.push(ScannedAsset {
-            label: format!("{prefix}/{name}"),
+            name: name.to_string(),
             category: cat,
             path,
             size_bytes,
@@ -153,7 +207,7 @@ pub fn show_assets_browser(
     cook_ui: &mut AssetBrowserState,
     preview: &mut AssetPreviewCache,
     logs: &mut Vec<String>,
-) {
+) -> Option<FileBrowserAction> {
     let root = project
         .manifest_path
         .parent()
@@ -163,119 +217,186 @@ pub fn show_assets_browser(
         cook_ui.rescan(&root);
     }
 
-    ui.horizontal_wrapped(|ui| {
-        ui.heading("Assets & Cooker");
-        ui.separator();
-        if ui.button("Refresh").clicked() {
-            cook_ui.rescan(&root);
-        }
-        if ui.button("Cook All -> data.rpak").clicked() {
-            match cook_project_assets(&root, PipelineOptions::default()) {
-                Ok(rep) => {
-                    logs.push(format!(
-                        "[COOK OK] {} assets ({} cooked, {} cached) -> {}",
-                        rep.total_assets,
-                        rep.cooked_count,
-                        rep.reused_count,
-                        rep.rpak_path.display()
-                    ));
+    let mut action: Option<FileBrowserAction> = None;
+    let total_h = ui.available_height().max(120.0);
+
+    ui.horizontal_top(|ui| {
+        // Left Pyrite64-style category rail
+        egui::Frame::NONE
+            .fill(PYRITE_BG_DARK)
+            .stroke(Stroke::new(1.0_f32, PYRITE_BORDER))
+            .corner_radius(CornerRadius::same(4))
+            .inner_margin(egui::Margin::same(6))
+            .show(ui, |ui| {
+                ui.set_width(94.0);
+                ui.set_min_height((total_h - 6.0).max(110.0));
+                for (cat, label) in [
+                    (FileCategory::Scenes, "Scenes"),
+                    (FileCategory::Assets, "Assets"),
+                    (FileCategory::Scripts, "Scripts"),
+                    (FileCategory::Cooker, "Cooker"),
+                ] {
+                    let selected = cook_ui.active_category == cat;
+                    if ui.selectable_label(selected, RichText::new(label).strong()).clicked() {
+                        cook_ui.active_category = cat;
+                    }
+                }
+                ui.separator();
+                if ui.small_button("Refresh").clicked() {
                     cook_ui.rescan(&root);
                 }
-                Err(e) => logs.push(format!("[COOK ERR] {e}")),
-            }
-        }
-        ui.separator();
-        ui.label("VRAM Budget Test:");
-        ui.text_edit_singleline(&mut cook_ui.new_tex_name);
-        egui::ComboBox::from_id_salt("vram_tex_size")
-            .selected_text(format!("{}x{}", cook_ui.new_tex_size, cook_ui.new_tex_size))
-            .show_ui(ui, |ui| {
-                for sz in [64u16, 128, 256, 512] {
-                    ui.selectable_value(&mut cook_ui.new_tex_size, sz, format!("{sz}x{sz}"));
+            });
+
+        // Right content area
+        egui::ScrollArea::vertical()
+            .id_salt("files_browser_grid")
+            .max_height(total_h)
+            .show(ui, |ui| match cook_ui.active_category {
+                FileCategory::Scenes => {
+                    let tiles: Vec<(String, String, String, Option<egui::TextureHandle>)> = project
+                        .scenes
+                        .iter()
+                        .map(|s| (s.name.clone(), s.name.clone(), "[SCENE]".into(), None))
+                        .collect();
+                    let active = project.active_scene_name().to_string();
+                    if let Some(clicked_idx) =
+                        draw_tile_grid(ui, &tiles, |i| tiles[i].0 == active)
+                    {
+                        action = Some(FileBrowserAction::OpenScene(tiles[clicked_idx].0.clone()));
+                    }
+                }
+                FileCategory::Assets => {
+                    if cook_ui.scanned_items.is_empty() {
+                        ui.weak(format!(
+                            "No assets yet under '{}'. Add PNG/TTF/GLB/WAV into assets/ and Cook.",
+                            root.join("assets").display()
+                        ));
+                        return;
+                    }
+                    let tiles: Vec<(String, String, String, Option<egui::TextureHandle>)> = cook_ui
+                        .scanned_items
+                        .iter()
+                        .map(|item| {
+                            let tex = preview.thumbnail_for(ui.ctx(), &item.path, item.category);
+                            let tip = format!("{} ({:.1} KB)", item.name, item.size_bytes as f32 / 1024.0);
+                            (item.name.clone(), tip, item.category.to_string(), tex)
+                        })
+                        .collect();
+                    if let Some(idx) = draw_tile_grid(ui, &tiles, |i| {
+                        preview.selected_path.as_deref()
+                            == Some(cook_ui.scanned_items[i].path.as_path())
+                    }) {
+                        let path = cook_ui.scanned_items[idx].path.clone();
+                        preview.select_and_decode(ui.ctx(), &path);
+                        action = Some(FileBrowserAction::OpenedAsset);
+                    }
+                }
+                FileCategory::Scripts => {
+                    let tiles: Vec<(String, String, String, Option<egui::TextureHandle>)> = cook_ui
+                        .scanned_scripts
+                        .iter()
+                        .map(|item| {
+                            let tip = format!("{} ({:.1} KB)", item.name, item.size_bytes as f32 / 1024.0);
+                            (item.name.clone(), tip, item.category.to_string(), None)
+                        })
+                        .collect();
+                    if tiles.is_empty() {
+                        ui.weak("No Rust files found in src/.");
+                    } else if let Some(idx) = draw_tile_grid(ui, &tiles, |_| false) {
+                        action = Some(FileBrowserAction::OpenScript(
+                            cook_ui.scanned_scripts[idx].path.clone(),
+                        ));
+                    }
+                }
+                FileCategory::Cooker => {
+                    show_asset_cooker_tools(ui, &root, project, cook_ui, logs);
                 }
             });
-        if ui.button("+ VRAM Entry").clicked() {
-            project.vram_textures.push(VramTextureEntry {
-                name: cook_ui.new_tex_name.clone(),
-                width: cook_ui.new_tex_size,
-                height: cook_ui.new_tex_size,
-                psm: PixelStorageMode::Psmt8,
-                clut_entries: 256,
-            });
-        }
     });
 
-    ui.horizontal(|ui| {
-        ui.label("In:");
-        ui.add(egui::TextEdit::singleline(&mut cook_ui.input_path).desired_width(140.0));
-        ui.label("Out:");
-        ui.add(egui::TextEdit::singleline(&mut cook_ui.output_path).desired_width(150.0));
-        egui::ComboBox::from_id_salt("cook_psm")
-            .selected_text(&cook_ui.tex_psm)
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut cook_ui.tex_psm, "psmt8".into(), "psmt8");
-                ui.selectable_value(&mut cook_ui.tex_psm, "psmt4".into(), "psmt4");
-                ui.selectable_value(&mut cook_ui.tex_psm, "psmct32".into(), "psmct32");
-            });
-        if ui.button("PNG->Tex").clicked() {
-            let res = run_cook_tex(
-                &root.join(&cook_ui.input_path),
-                &root.join(&cook_ui.output_path),
-                &cook_ui.tex_psm,
-            );
-            logs.push(res.map_or_else(|e| format!("[COOK ERR] {e}"), |m| format!("[COOK OK] {m}")));
-            cook_ui.rescan(&root);
-        }
-        if ui.button("TTF->Font").clicked() {
-            let res = run_cook_font(
-                &root.join(&cook_ui.input_path),
-                &root.join(&cook_ui.output_path),
-                cook_ui.font_height,
-            );
-            logs.push(res.map_or_else(|e| format!("[COOK ERR] {e}"), |m| format!("[COOK OK] {m}")));
-            cook_ui.rescan(&root);
-        }
-        if ui.button("GLB->Mesh").clicked() {
-            let res = run_cook_mesh(&root.join(&cook_ui.input_path), &root.join(&cook_ui.output_path));
-            logs.push(res.map_or_else(|e| format!("[COOK ERR] {e}"), |m| format!("[COOK OK] {m}")));
-            cook_ui.rescan(&root);
-        }
-        if ui.button("WAV->VAG").clicked() {
-            let res = run_cook_audio(
-                &root.join(&cook_ui.input_path),
-                &root.join(&cook_ui.output_path),
-                false,
-            );
-            logs.push(res.map_or_else(|e| format!("[COOK ERR] {e}"), |m| format!("[COOK OK] {m}")));
-            cook_ui.rescan(&root);
-        }
-    });
-    ui.separator();
+    action
+}
 
-    egui::ScrollArea::vertical().show(ui, |ui| {
-        if cook_ui.scanned_items.is_empty() {
-            ui.weak(format!(
-                "No files found yet under '{}'. Drop PNG, TTF, GLB, or WAV files into assets/ and click Cook All.",
-                root.join("assets").display()
-            ));
-            return;
-        }
-        for item in &cook_ui.scanned_items {
-            let is_sel = preview.selected_path.as_deref() == Some(item.path.as_path());
-            let row = format!(
-                "{} {} ({:.1} KB)",
-                item.category,
-                item.label,
-                item.size_bytes as f32 / 1024.0
-            );
-            let label = RichText::new(row).color(if item.category == "[IMG]" || item.category == "[FONT]" {
-                Color32::from_rgb(130, 230, 190)
-            } else {
-                Color32::from_rgb(195, 210, 230)
-            });
-            if ui.selectable_label(is_sel, label).clicked() {
-                preview.select_and_decode(ui.ctx(), &item.path);
+fn draw_tile_grid(
+    ui: &mut egui::Ui,
+    items: &[(String, String, String, Option<egui::TextureHandle>)],
+    is_selected: impl Fn(usize) -> bool,
+) -> Option<usize> {
+    let tile_w = 82.0;
+    let tile_h = 84.0;
+    let cols = ((ui.available_width() / (tile_w + 6.0)).floor() as usize).max(1);
+    let mut clicked = None;
+
+    egui::Grid::new("pyrite_files_tile_grid")
+        .spacing([6.0, 6.0])
+        .show(ui, |ui| {
+            for (i, (name, tip, cat, thumb)) in items.iter().enumerate() {
+                let selected = is_selected(i);
+                let (rect, resp) = ui.allocate_exact_size(Vec2::new(tile_w, tile_h), Sense::click());
+                let p = ui.painter_at(rect);
+                let bg = if selected { PYRITE_CARD_HEADER } else { PYRITE_CARD_BG };
+                let border = if selected {
+                    Stroke::new(1.5_f32, PYRITE_ACCENT_BLUE)
+                } else if resp.hovered() {
+                    Stroke::new(1.0_f32, PYRITE_ACCENT_GOLD)
+                } else {
+                    Stroke::new(1.0_f32, PYRITE_BORDER)
+                };
+                p.rect_filled(rect, CornerRadius::same(4), bg);
+                p.rect_stroke(rect, CornerRadius::same(4), border, egui::StrokeKind::Inside);
+
+                let icon_rect = Rect::from_min_size(
+                    Pos2::new(rect.left() + 11.0, rect.top() + 5.0),
+                    Vec2::new(tile_w - 22.0, 54.0),
+                );
+                if let Some(tex) = thumb {
+                    p.image(
+                        tex.id(),
+                        icon_rect,
+                        Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                        Color32::WHITE,
+                    );
+                } else {
+                    let badge_col = match cat.as_str() {
+                        "[SCENE]" => Color32::from_rgb(95, 165, 230),
+                        "[3D]" => PYRITE_ACCENT_GOLD,
+                        "[AUDIO]" => Color32::from_rgb(165, 118, 224),
+                        "[RUST]" => Color32::from_rgb(232, 130, 82),
+                        _ => Color32::from_rgb(112, 198, 152),
+                    };
+                    p.rect_filled(icon_rect, CornerRadius::same(3), PYRITE_BG_DARK);
+                    p.text(
+                        icon_rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        cat,
+                        egui::FontId::monospace(12.0),
+                        badge_col,
+                    );
+                }
+
+                let short = if name.chars().count() > 12 {
+                    let prefix: String = name.chars().take(10).collect();
+                    format!("{prefix}..")
+                } else {
+                    name.clone()
+                };
+                p.text(
+                    Pos2::new(rect.center().x, rect.bottom() - 10.0),
+                    egui::Align2::CENTER_CENTER,
+                    short,
+                    egui::FontId::proportional(10.5),
+                    PYRITE_TEXT_BRIGHT,
+                );
+                if resp.on_hover_text(tip).clicked() {
+                    clicked = Some(i);
+                }
+
+                if (i + 1) % cols == 0 {
+                    ui.end_row();
+                }
             }
-        }
-    });
+        });
+
+    let _ = PYRITE_TEXT_MUTED;
+    clicked
 }
