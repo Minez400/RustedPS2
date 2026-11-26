@@ -4,6 +4,10 @@ use std::path::PathBuf;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
     Doctor,
+    New {
+        dir: PathBuf,
+        template: String,
+    },
     CheckElf {
         path: PathBuf,
     },
@@ -65,6 +69,7 @@ pub fn usage() -> &'static str {
     "RustedPS2 CLI (rps2)\n\
      Usage:\n\
        rps2 doctor\n\
+       rps2 new <dir> [--template game-3d|game-2d|homebrew-app]\n\
        rps2 check-elf <binary.elf>\n\
        rps2 build <path/to/Cargo.toml> [--debug]\n\
        rps2 run <path/to/Cargo.toml> [--pcsx2 <path/to/pcsx2-qt>] [--debug]\n\
@@ -83,6 +88,7 @@ pub fn parse_args<S: AsRef<str>>(raw: &[S]) -> Result<Command, CliError> {
 
     match cmd {
         "doctor" => Ok(Command::Doctor),
+        "new" => parse_new(rest),
         "check-elf" => {
             let Some(&path) = rest.first() else {
                 return Err(CliError::MissingArgument("<binary.elf>"));
@@ -110,6 +116,29 @@ pub fn parse_args<S: AsRef<str>>(raw: &[S]) -> Result<Command, CliError> {
         "iso" => parse_iso(rest),
         other => Err(CliError::UnknownCommand(other.to_string())),
     }
+}
+
+fn parse_new(args: &[&str]) -> Result<Command, CliError> {
+    let mut dir: Option<PathBuf> = None;
+    let mut template = String::from("game-3d");
+    let mut i = 0;
+    while i < args.len() {
+        match args[i] {
+            "--template" => {
+                i += 1;
+                let Some(&val) = args.get(i) else {
+                    return Err(CliError::MissingArgument("<game-3d|game-2d|homebrew-app>"));
+                };
+                template = val.to_string();
+            }
+            flag if flag.starts_with("--") => return Err(CliError::UnknownFlag(flag.to_string())),
+            positional if dir.is_none() => dir = Some(PathBuf::from(positional)),
+            unexpected => return Err(CliError::UnknownFlag(unexpected.to_string())),
+        }
+        i += 1;
+    }
+    let dir = dir.ok_or(CliError::MissingArgument("<dir>"))?;
+    Ok(Command::New { dir, template })
 }
 
 fn parse_build_or_run_args(

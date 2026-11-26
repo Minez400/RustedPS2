@@ -4,6 +4,7 @@ pub mod alignment;
 pub mod color;
 pub mod header;
 pub mod rpak;
+pub mod scene;
 pub mod vertex;
 
 pub use alignment::{Align16, Qword};
@@ -16,4 +17,5 @@ pub use rpak::{
     fnv1a_64, AssetKind, RpakEntry, DVD_SECTOR_BYTES, MAGIC_VAGP, VAG_BLOCK_BYTES, VAG_HEADER_SIZE,
     VAG_SAMPLES_PER_BLOCK,
 };
+pub use scene::{Ps2SceneEntity, Ps2SceneHeader, Ps2SceneLight, MAGIC_PS2SCENE};
 pub use vertex::{Ps2VertexPacked, Ps2VuChunkDesc};

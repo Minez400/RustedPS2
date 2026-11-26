@@ -1,7 +1,9 @@
+use std::fs;
 use std::path::PathBuf;
 
 use ps2_cli::args::{parse_args, CliError, Command};
 use ps2_cli::builder::{normalize_host_path, parse_package_name_from_cargo_toml};
+use ps2_cli::scaffold::{scaffold_project, ProjectTemplate};
 
 #[test]
 fn parses_doctor_build_check_elf_and_run_commands() {
@@ -129,4 +131,37 @@ fn parses_phase2_cook_pack_and_iso_commands() {
             extra_files: vec![PathBuf::from("assets.rpak")],
         })
     );
+}
+
+#[test]
+fn parses_and_scaffolds_all_three_project_templates() {
+    assert_eq!(
+        parse_args(&["new", "my-ps2-game", "--template", "homebrew-app"]),
+        Ok(Command::New {
+            dir: PathBuf::from("my-ps2-game"),
+            template: "homebrew-app".into(),
+        })
+    );
+
+    let temp_root = std::env::temp_dir().join("rustedps2_scaffold_test");
+    let _ = fs::remove_dir_all(&temp_root);
+
+    for (name, tpl) in [
+        ("game3d_test", ProjectTemplate::Game3d),
+        ("game2d_test", ProjectTemplate::Game2d),
+        ("app_test", ProjectTemplate::HomebrewApp),
+    ] {
+        let dir = temp_root.join(name);
+        let manifest =
+            scaffold_project(&dir, tpl, Some(PathBuf::from("F:/Projetos/IA/RustedPS2").as_path()))
+                .expect("scaffold succeeds");
+        assert!(manifest.is_file());
+        assert!(dir.join("build.rs").is_file());
+        assert!(dir.join("rps2.toml").is_file());
+        assert!(dir.join("src/main.rs").is_file());
+        let toml = fs::read_to_string(&manifest).unwrap();
+        assert_eq!(parse_package_name_from_cargo_toml(&toml).as_deref(), Some(name));
+    }
+
+    let _ = fs::remove_dir_all(&temp_root);
 }

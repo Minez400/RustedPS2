@@ -7,6 +7,7 @@ use ps2_cli::builder::build_and_verify;
 use ps2_cli::cook_cmd::{run_cook_audio, run_cook_mesh, run_cook_tex, run_iso, run_pack};
 use ps2_cli::doctor::run_doctor;
 use ps2_cli::runner::run_in_emulator;
+use ps2_cli::scaffold::{scaffold_project, ProjectTemplate};
 use ps2_elf_check::verify_elf_bytes;
 
 fn print_result(res: Result<String, String>) -> ExitCode {
@@ -50,6 +51,11 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         }
+        Command::New { dir, template } => print_result(
+            ProjectTemplate::parse(&template)
+                .and_then(|tpl| scaffold_project(&dir, tpl, None))
+                .map(|manifest| format!("Created RustedPS2 project ({template}): {}", manifest.display())),
+        ),
         Command::CheckElf { path } => {
             let bytes = match fs::read(&path) {
                 Ok(b) => b,

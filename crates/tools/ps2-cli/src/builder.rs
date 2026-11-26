@@ -50,6 +50,29 @@ pub fn normalize_host_path(path: PathBuf) -> PathBuf {
 
 /// Walks upward from `start` until it finds `toolchains/targets/mipsel-sony-ps2-llvm.json`.
 pub fn locate_target_spec(start: &Path) -> Result<PathBuf, String> {
+    if let Ok(root) = find_workspace_root_from(start) {
+        return Ok(root.join("toolchains/targets/mipsel-sony-ps2-llvm.json"));
+    }
+    let root = find_workspace_root()?;
+    Ok(root.join("toolchains/targets/mipsel-sony-ps2-llvm.json"))
+}
+
+/// Locates the RustedPS2 SDK workspace root from CWD or the `rps2` binary location.
+pub fn find_workspace_root() -> Result<PathBuf, String> {
+    if let Ok(cwd) = std::env::current_dir() {
+        if let Ok(root) = find_workspace_root_from(&cwd) {
+            return Ok(root);
+        }
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Ok(root) = find_workspace_root_from(&exe) {
+            return Ok(root);
+        }
+    }
+    Err("could not locate RustedPS2 workspace root (toolchains/targets/mipsel-sony-ps2-llvm.json)".into())
+}
+
+fn find_workspace_root_from(start: &Path) -> Result<PathBuf, String> {
     let mut cur = normalize_host_path(
         start
             .canonicalize()
@@ -59,12 +82,14 @@ pub fn locate_target_spec(start: &Path) -> Result<PathBuf, String> {
         cur.pop();
     }
     loop {
-        let candidate = cur.join("toolchains/targets/mipsel-sony-ps2-llvm.json");
-        if candidate.is_file() {
-            return Ok(normalize_host_path(candidate));
+        if cur
+            .join("toolchains/targets/mipsel-sony-ps2-llvm.json")
+            .is_file()
+        {
+            return Ok(normalize_host_path(cur));
         }
         if !cur.pop() {
-            return Err("could not locate toolchains/targets/mipsel-sony-ps2-llvm.json".into());
+            return Err("workspace root not found".into());
         }
     }
 }
