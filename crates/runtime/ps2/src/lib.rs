@@ -12,8 +12,8 @@ pub use ps2_macros::{main, script};
 #[doc(hidden)]
 pub mod __rt {
     pub use crate::rt::{
-        boot_and_run, debug_line_fmt, draw_font_fmt, draw_text_fmt, halt_forever,
-        run_headless_frames, with_app, ScriptType,
+        boot_and_run, debug_line_fmt, draw_font_fmt, draw_styled_fmt, draw_text_fmt,
+        halt_forever, run_headless_frames, with_app, ScriptType,
     };
 }
 
@@ -84,6 +84,101 @@ macro_rules! text_shadow {
             ($y) as f32,
             $color,
             true,
+            ::core::format_args!($fmt $(, $arg)*),
+        )
+    };
+}
+
+/// Draws scaled text (optional custom font) with crisp nearest or AA atlas rendering.
+#[macro_export]
+macro_rules! text_scaled {
+    ($x:expr, $y:expr, $scale:expr, $color:expr, $fmt:literal $(, $arg:expr)* $(,)?) => {
+        $crate::__rt::draw_styled_fmt(
+            $crate::prelude::FontHandle::DEFAULT,
+            ($x) as f32,
+            ($y) as f32,
+            $crate::prelude::TextStyle {
+                scale: ($scale) as f32,
+                color: $color,
+                ..$crate::prelude::TextStyle::default()
+            },
+            ::core::format_args!($fmt $(, $arg)*),
+        )
+    };
+    ($font:expr, $x:expr, $y:expr, $scale:expr, $color:expr, $fmt:literal $(, $arg:expr)* $(,)?) => {
+        $crate::__rt::draw_styled_fmt(
+            $font,
+            ($x) as f32,
+            ($y) as f32,
+            $crate::prelude::TextStyle {
+                scale: ($scale) as f32,
+                color: $color,
+                ..$crate::prelude::TextStyle::default()
+            },
+            ::core::format_args!($fmt $(, $arg)*),
+        )
+    };
+}
+
+/// Draws horizontally centered text around `x`.
+#[macro_export]
+macro_rules! text_center {
+    ($x:expr, $y:expr, $color:expr, $fmt:literal $(, $arg:expr)* $(,)?) => {
+        $crate::__rt::draw_styled_fmt(
+            $crate::prelude::FontHandle::DEFAULT,
+            ($x) as f32,
+            ($y) as f32,
+            $crate::prelude::TextStyle {
+                align: $crate::prelude::TextAlign::Center,
+                color: $color,
+                ..$crate::prelude::TextStyle::default()
+            },
+            ::core::format_args!($fmt $(, $arg)*),
+        )
+    };
+    ($x:expr, $y:expr, $scale:expr, $color:expr, $fmt:literal $(, $arg:expr)* $(,)?) => {
+        $crate::__rt::draw_styled_fmt(
+            $crate::prelude::FontHandle::DEFAULT,
+            ($x) as f32,
+            ($y) as f32,
+            $crate::prelude::TextStyle {
+                scale: ($scale) as f32,
+                align: $crate::prelude::TextAlign::Center,
+                color: $color,
+                ..$crate::prelude::TextStyle::default()
+            },
+            ::core::format_args!($fmt $(, $arg)*),
+        )
+    };
+}
+
+/// Draws right-aligned text anchored at `x`.
+#[macro_export]
+macro_rules! text_right {
+    ($x:expr, $y:expr, $color:expr, $fmt:literal $(, $arg:expr)* $(,)?) => {
+        $crate::__rt::draw_styled_fmt(
+            $crate::prelude::FontHandle::DEFAULT,
+            ($x) as f32,
+            ($y) as f32,
+            $crate::prelude::TextStyle {
+                align: $crate::prelude::TextAlign::Right,
+                color: $color,
+                ..$crate::prelude::TextStyle::default()
+            },
+            ::core::format_args!($fmt $(, $arg)*),
+        )
+    };
+    ($x:expr, $y:expr, $scale:expr, $color:expr, $fmt:literal $(, $arg:expr)* $(,)?) => {
+        $crate::__rt::draw_styled_fmt(
+            $crate::prelude::FontHandle::DEFAULT,
+            ($x) as f32,
+            ($y) as f32,
+            $crate::prelude::TextStyle {
+                scale: ($scale) as f32,
+                align: $crate::prelude::TextAlign::Right,
+                color: $color,
+                ..$crate::prelude::TextStyle::default()
+            },
             ::core::format_args!($fmt $(, $arg)*),
         )
     };

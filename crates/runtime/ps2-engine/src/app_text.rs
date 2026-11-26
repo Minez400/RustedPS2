@@ -8,7 +8,8 @@ use crate::app::Ps2App;
 use crate::asset_loader::lookup_asset_by_hash;
 use crate::custom_font::{FontDrawDesc, FontError, FontHandle, TextAlign, TextStyle};
 use crate::fmt_stack::format_stack;
-use crate::overlay::{draw_debug_overlay, OverlayFrameInfo};
+use crate::overlay::{draw_debug_overlay_flushed, OverlayFrameInfo};
+use crate::ui::{BuiltinTextStyle, Rect};
 
 impl Ps2App {
     /// Loads a pre-cooked `.ps2font` by virtual path (e.g. `"pixel.ttf"`) from mounted `.rpak`.
@@ -93,6 +94,22 @@ impl Ps2App {
         msg: &str,
     ) {
         self.ensure_overlay();
+        if font == FontHandle::DEFAULT {
+            self.ui.draw_text_batched(
+                &mut self.pkt,
+                self.font_tex0,
+                [x, y],
+                BuiltinTextStyle {
+                    scale: style.scale,
+                    align: style.align,
+                    color: style.color,
+                    shadow: style.shadow,
+                },
+                msg,
+                Self::flush_gif_if_needed,
+            );
+            return;
+        }
         if style.shadow {
             let shadow_col = Rgba32::new(0, 0, 0, (style.color.a / 2).max(0x20));
             self.fonts.emit_text(
@@ -165,13 +182,47 @@ impl Ps2App {
 
     pub fn text(&mut self, x: f32, y: f32, color: Rgba32, msg: &str) {
         self.ensure_overlay();
-        self.ui
-            .draw_text(&mut self.pkt, self.font_tex0, [x, y], 1.0, color, msg);
+        self.ui.draw_text_batched(
+            &mut self.pkt,
+            self.font_tex0,
+            [x, y],
+            BuiltinTextStyle {
+                scale: 1.0,
+                align: TextAlign::Left,
+                color,
+                shadow: false,
+            },
+            msg,
+            Self::flush_gif_if_needed,
+        );
     }
 
     pub fn text_fmt(&mut self, x: f32, y: f32, color: Rgba32, args: Arguments<'_>) {
         let formatted = format_stack::<192>(args);
         self.text(x, y, color, formatted.as_str());
+    }
+
+    pub fn draw_rect_2d(&mut self, x: f32, y: f32, w: f32, h: f32, color: Rgba32) {
+        self.ensure_overlay();
+        self.ui.draw_rect(&mut self.pkt, Rect::new(x, y, w, h), color);
+    }
+
+    pub fn draw_panel_2d(&mut self, x: f32, y: f32, w: f32, h: f32, bg: Rgba32, border: Rgba32) {
+        self.ensure_overlay();
+        self.ui
+            .draw_panel(&mut self.pkt, Rect::new(x, y, w, h), bg, border);
+    }
+
+    pub fn draw_progress_bar_2d(
+        &mut self,
+        rect: Rect,
+        ratio: f32,
+        bg: Rgba32,
+        fill: Rgba32,
+    ) {
+        self.ensure_overlay();
+        self.ui
+            .draw_progress_bar(&mut self.pkt, rect, ratio, bg, fill);
     }
 
     pub fn debug_line_fmt(&mut self, args: Arguments<'_>) {
@@ -187,7 +238,7 @@ impl Ps2App {
         let snap = self.fps.snapshot();
         let mem = self.memory_stats();
         let alive = self.world.alive_count();
-        draw_debug_overlay(
+        draw_debug_overlay_flushed(
             &mut self.pkt,
             &self.ui,
             OverlayFrameInfo {
@@ -198,6 +249,7 @@ impl Ps2App {
                 alive_entities: alive,
                 extra_lines: &self.debug_lines[..self.debug_line_count],
             },
+            Self::flush_gif_if_needed,
         );
     }
 }

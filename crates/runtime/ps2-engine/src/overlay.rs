@@ -2,9 +2,10 @@
 
 use ps2_formats::Rgba32;
 
+use crate::custom_font::TextAlign;
 use crate::fmt_stack::{format_stack, StackWriter};
 use crate::telemetry::MemoryStats;
-use crate::ui::{Rect, UiContext};
+use crate::ui::{BuiltinTextStyle, Rect, UiContext};
 use ps2_hal::gif::GifPacket;
 use ps2_hal::gs_priv::Resolution;
 use ps2_hal::timer::FpsSnapshot;
@@ -27,10 +28,22 @@ pub fn draw_debug_overlay<const N: usize>(
     ui: &UiContext,
     info: OverlayFrameInfo<'_>,
 ) {
+    draw_debug_overlay_flushed(pkt, ui, info, |_| {});
+}
+
+pub fn draw_debug_overlay_flushed<const N: usize>(
+    pkt: &mut GifPacket<N>,
+    ui: &UiContext,
+    info: OverlayFrameInfo<'_>,
+    mut flush_if_needed: impl FnMut(&mut GifPacket<N>),
+) {
     let (screen_w, _) = info.resolution.dimensions();
     let box_w = ((screen_w as f32) - 24.0).clamp(240.0, 440.0);
     let box_h = 46.0 + (info.extra_lines.len() as f32) * 12.0;
 
+    if pkt.remaining() < 40 {
+        flush_if_needed(pkt);
+    }
     ui.begin_overlay(pkt);
     ui.draw_panel(
         pkt,
@@ -53,32 +66,47 @@ pub fn draw_debug_overlay<const N: usize>(
         info.alive_entities
     ));
 
-    ui.draw_text(
+    ui.draw_text_batched(
         pkt,
         info.font_tex0,
         [20.0, 20.0],
-        1.0,
-        Rgba32::new(120, 230, 255, 0x80),
+        BuiltinTextStyle {
+            scale: 1.0,
+            align: TextAlign::Left,
+            color: Rgba32::new(120, 230, 255, 0x80),
+            shadow: false,
+        },
         line1.as_str(),
+        &mut flush_if_needed,
     );
-    ui.draw_text(
+    ui.draw_text_batched(
         pkt,
         info.font_tex0,
         [20.0, 34.0],
-        1.0,
-        Rgba32::new(225, 240, 255, 0x80),
+        BuiltinTextStyle {
+            scale: 1.0,
+            align: TextAlign::Left,
+            color: Rgba32::new(225, 240, 255, 0x80),
+            shadow: false,
+        },
         line2.as_str(),
+        &mut flush_if_needed,
     );
 
     let mut i = 0;
     while i < info.extra_lines.len() {
-        ui.draw_text(
+        ui.draw_text_batched(
             pkt,
             info.font_tex0,
             [20.0, 48.0 + (i as f32) * 12.0],
-            1.0,
-            Rgba32::WHITE,
+            BuiltinTextStyle {
+                scale: 1.0,
+                align: TextAlign::Left,
+                color: Rgba32::WHITE,
+                shadow: false,
+            },
             info.extra_lines[i].as_str(),
+            &mut flush_if_needed,
         );
         i += 1;
     }

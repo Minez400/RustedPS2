@@ -6,6 +6,7 @@ use ps2_engine::mesh_loader::{MeshError, MeshHandle};
 use ps2_engine::scene::SceneId;
 use ps2_engine::sprite::SpriteParams;
 use ps2_engine::texture::{TextureError, TextureHandle};
+use ps2_engine::ui::Rect;
 use ps2_formats::Rgba32;
 
 use crate::rt;
@@ -102,4 +103,27 @@ pub fn draw_nine_slice(tex: TextureHandle, x: f32, y: f32, w: f32, h: f32, borde
 #[inline]
 pub fn measure_text(font: FontHandle, scale: f32, msg: &str) -> (f32, f32) {
     rt::with_app(|app| app.measure_text(font, scale, msg))
+}
+
+#[inline]
+pub fn draw_rect(x: f32, y: f32, w: f32, h: f32, color: Rgba32) {
+    rt::with_app(|app| app.draw_rect_2d(x, y, w, h, color));
+}
+
+#[inline]
+pub fn draw_panel(x: f32, y: f32, w: f32, h: f32, bg: Rgba32, border: Rgba32) {
+    rt::with_app(|app| app.draw_panel_2d(x, y, w, h, bg, border));
+}
+
+#[inline]
+pub fn draw_progress_bar(
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    ratio: f32,
+    bg: Rgba32,
+    fill: Rgba32,
+) {
+    rt::with_app(|app| app.draw_progress_bar_2d(Rect::new(x, y, w, h), ratio, bg, fill));
 }

@@ -35,6 +35,13 @@ fn facade_loop_telemetry_resolution_and_text_macro_work_on_host() {
             draw_scene();
             text!(24, 24, WHITE, "Frame {} FPS {:.1}", seen_frames, fps());
             text!(24, 40, "RAM {} KB VRAM {} KB", free_ram, free_vram_kb());
+            text_scaled!(320, 60, 2.0, YELLOW, "Olá PS2!");
+            text_center!(320, 96, CYAN, "Centralizado: Ação");
+            text_right!(620, 112, GREEN, "Pts: 999");
+            text_shadow!(24, 140, WHITE, "Sombra Automática");
+            draw_rect(10.0, 10.0, 40.0, 12.0, rgb(20, 30, 50));
+            draw_panel(10.0, 160.0, 180.0, 40.0, rgba(8, 12, 24, 96), CYAN);
+            draw_progress_bar(18.0, 180.0, 140.0, 10.0, 0.75, GRAY, GREEN);
             show_debug();
         }
     });

@@ -78,6 +78,58 @@ const GLYPHS_5X7: [[u8; 7]; 64] = [
     [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1F], // 0x5F '_'
 ];
 
+/// 16 extra 5x7 glyphs placed in atlas slots `64..80` (row 4 of the 128x64 atlas, zero extra VRAM)
+/// covering Portuguese / Latin-1 accented characters and HUD bullets.
+const GLYPHS_LATIN_EXT: [[u8; 7]; 16] = [
+    [0x02, 0x04, 0x0E, 0x11, 0x1F, 0x11, 0x11], // 64: Á
+    [0x02, 0x04, 0x1F, 0x10, 0x1E, 0x10, 0x1F], // 65: É
+    [0x02, 0x04, 0x0E, 0x04, 0x04, 0x04, 0x0E], // 66: Í
+    [0x02, 0x04, 0x0E, 0x11, 0x11, 0x11, 0x0E], // 67: Ó
+    [0x02, 0x04, 0x11, 0x11, 0x11, 0x11, 0x0E], // 68: Ú
+    [0x08, 0x04, 0x0E, 0x11, 0x1F, 0x11, 0x11], // 69: À
+    [0x04, 0x0A, 0x0E, 0x11, 0x1F, 0x11, 0x11], // 70: Â
+    [0x04, 0x0A, 0x1F, 0x10, 0x1E, 0x10, 0x1F], // 71: Ê
+    [0x04, 0x0A, 0x0E, 0x11, 0x11, 0x11, 0x0E], // 72: Ô
+    [0x0D, 0x12, 0x0E, 0x11, 0x1F, 0x11, 0x11], // 73: Ã
+    [0x0D, 0x12, 0x0E, 0x11, 0x11, 0x11, 0x0E], // 74: Õ
+    [0x0E, 0x11, 0x10, 0x10, 0x11, 0x0E, 0x06], // 75: Ç
+    [0x0A, 0x00, 0x11, 0x11, 0x11, 0x11, 0x0E], // 76: Ü
+    [0x0D, 0x12, 0x11, 0x19, 0x15, 0x13, 0x11], // 77: Ñ
+    [0x06, 0x09, 0x09, 0x06, 0x00, 0x00, 0x00], // 78: °
+    [0x00, 0x00, 0x0E, 0x1F, 0x1F, 0x0E, 0x00], // 79: •
+];
+
+pub const BUILTIN_GLYPH_COUNT: usize = 80;
+
+/// Maps any UTF-8 character to an atlas slot `0..80`, preserving PT-BR accents cleanly.
+#[inline]
+pub const fn char_glyph_index(ch: char) -> usize {
+    if (ch as u32) <= 0x7F {
+        return glyph_index(ch as u8);
+    }
+    match ch {
+        'á' | 'Á' => 64,
+        'é' | 'É' => 65,
+        'í' | 'Í' => 66,
+        'ó' | 'Ó' => 67,
+        'ú' | 'Ú' => 68,
+        'à' | 'À' => 69,
+        'â' | 'Â' => 70,
+        'ê' | 'Ê' => 71,
+        'ô' | 'Ô' => 72,
+        'ã' | 'Ã' => 73,
+        'õ' | 'Õ' => 74,
+        'ç' | 'Ç' => 75,
+        'ü' | 'Ü' => 76,
+        'ñ' | 'Ñ' => 77,
+        '°' | 'º' | 'ª' => 78,
+        '•' | '·' => 79,
+        '–' | '—' => glyph_index(b'-'),
+        '!' => glyph_index(b'!'),
+        _ => glyph_index(b'?'),
+    }
+}
+
 /// Maps any ASCII byte to a glyph slot `0..64` (folding `a..=z` to `A..=Z`).
 #[inline]
 pub const fn glyph_index(ch: u8) -> usize {
@@ -93,25 +145,46 @@ pub const fn glyph_index(ch: u8) -> usize {
     }
 }
 
+/// Returns whether pixel `(col, row)` inside a glyph slot `0..80` is lit.
+#[inline]
+pub const fn glyph_slot_pixel(idx: usize, col: usize, row: usize) -> bool {
+    if col >= 5 || row >= 7 || idx >= BUILTIN_GLYPH_COUNT {
+        return false;
+    }
+    let bitmap_row = if idx < 64 {
+        GLYPHS_5X7[idx][row]
+    } else {
+        GLYPHS_LATIN_EXT[idx - 64][row]
+    };
+    (bitmap_row & (1 << (4 - col))) != 0
+}
+
 /// Returns whether pixel `(col, row)` inside a glyph's 5x7 bitmap is lit.
 #[inline]
 pub const fn glyph_pixel(ch: u8, col: usize, row: usize) -> bool {
-    if col >= 5 || row >= 7 {
-        return false;
-    }
-    let idx = glyph_index(ch);
-    (GLYPHS_5X7[idx][row] & (1 << (4 - col))) != 0
+    glyph_slot_pixel(glyph_index(ch), col, row)
 }
 
-/// Returns the `(u0, v0, u1, v1)` pixel coordinates of `ch` inside the 128x64 font atlas.
+/// Returns the `(u0, v0, u1, v1)` pixel coordinates of glyph slot `idx` inside the 128x64 atlas.
 #[inline]
-pub const fn glyph_uv_rect(ch: u8) -> (u16, u16, u16, u16) {
-    let idx = glyph_index(ch);
+pub const fn slot_uv_rect(idx: usize) -> (u16, u16, u16, u16) {
     let col = (idx % FONT_COLS) as u16;
     let row = (idx / FONT_COLS) as u16;
     let u0 = col * (FONT_CELL_W as u16);
     let v0 = row * (FONT_CELL_H as u16);
     (u0, v0, u0 + (FONT_CELL_W as u16), v0 + (FONT_CELL_H as u16))
+}
+
+/// Returns the `(u0, v0, u1, v1)` pixel coordinates of `ch` inside the 128x64 font atlas.
+#[inline]
+pub const fn glyph_uv_rect(ch: u8) -> (u16, u16, u16, u16) {
+    slot_uv_rect(glyph_index(ch))
+}
+
+/// Returns the `(u0, v0, u1, v1)` pixel coordinates of any UTF-8 `ch` inside the 128x64 font atlas.
+#[inline]
+pub const fn char_uv_rect(ch: char) -> (u16, u16, u16, u16) {
+    slot_uv_rect(char_glyph_index(ch))
 }
 
 /// Generates the linear 128x64 `PSMT8` atlas (`0` = transparent, `1` = glyph pixel),
@@ -122,15 +195,14 @@ pub fn bake_swizzled_font_atlas(
 ) {
     let mut linear = [0u8; FONT_ATLAS_W * FONT_ATLAS_H];
     let mut g = 0usize;
-    while g < 64 {
+    while g < BUILTIN_GLYPH_COUNT {
         let cell_x = (g % FONT_COLS) * FONT_CELL_W;
         let cell_y = (g / FONT_COLS) * FONT_CELL_H;
-        let ch = (0x20 + g) as u8;
         let mut r = 0usize;
         while r < 7 {
             let mut c = 0usize;
             while c < 5 {
-                if glyph_pixel(ch, c, r) {
+                if glyph_slot_pixel(g, c, r) {
                     linear[(cell_y + r) * FONT_ATLAS_W + (cell_x + c)] = 1;
                 }
                 c += 1;

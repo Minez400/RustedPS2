@@ -171,3 +171,52 @@ fn font_atlas_bakes_swizzled_glyphs_and_ui_kit_handles_panels_text_and_dpad_menu
     let lit = rig.shade_gouraud(Vec4::dir(0.0, 1.0, 0.0), Rgba32::WHITE);
     assert!(lit.r > 120 && lit.g > 120 && lit.b > 120);
 }
+
+#[test]
+fn builtin_font_supports_ptbr_accents_alignment_flushing_and_scaling() {
+    use ps2_engine::custom_font::TextAlign;
+    use ps2_engine::font::{char_glyph_index, char_uv_rect};
+    use ps2_engine::ui::BuiltinTextStyle;
+
+    // PT-BR lowercase & uppercase accented glyphs map into slots 64..80 (zero extra VRAM)
+    assert_eq!(char_glyph_index('ç'), char_glyph_index('Ç'));
+    assert!(char_glyph_index('Ç') >= 64);
+    assert!(char_glyph_index('ã') >= 64);
+    assert!(char_glyph_index('é') >= 64);
+    assert_ne!(char_uv_rect('ç'), char_uv_rect(' '));
+
+    let mut swizzled = [0u8; FONT_ATLAS_W * FONT_ATLAS_H];
+    let mut clut = [0u32; 256];
+    bake_swizzled_font_atlas(&mut swizzled, &mut clut);
+    let mut unswizzled = [0u8; FONT_ATLAS_W * FONT_ATLAS_H];
+    unswizzle_psmct32_to_psmt8(&swizzled, &mut unswizzled, FONT_ATLAS_W, FONT_ATLAS_H);
+    let (cu, cv, _, _) = char_uv_rect('Ç');
+    let lit_pixels = (0..7)
+        .flat_map(|r| (0..5).map(move |c| (c, r)))
+        .filter(|&(c, r)| unswizzled[(cv as usize + r) * FONT_ATLAS_W + (cu as usize + c)] == 1)
+        .count();
+    assert!(lit_pixels >= 8, "expected baked Ç bitmap in 128x64 atlas");
+
+    // Long PT-BR text flushes cleanly across small GIF packet chunks without losing chars
+    let ui = UiContext::new(640.0, 448.0);
+    let mut pkt = GifPacket::<32>::new();
+    let mut flushes = 0usize;
+    ui.draw_text_batched(
+        &mut pkt,
+        0,
+        [320.0, 120.0],
+        BuiltinTextStyle {
+            scale: 1.5,
+            align: TextAlign::Center,
+            color: Rgba32::WHITE,
+            shadow: true,
+        },
+        "Olá PlayStation 2!\nAção & Pontuação: 100%",
+        |p| {
+            let _ = p.finish_eop();
+            p.clear();
+            flushes += 1;
+        },
+    );
+    assert!(flushes >= 4);
+}

@@ -12,7 +12,7 @@ pub use crate::custom_font_types::{
     MAX_FONT_SLOTS, MAX_GLYPHS_PER_FONT,
 };
 use crate::texture::{TextureCache, TextureHandle};
-use crate::ui::{encode_uv, UiContext};
+use crate::ui::{encode_uv, BuiltinTextStyle, UiContext};
 
 #[derive(Clone, Copy)]
 struct FontSlot {
@@ -266,25 +266,35 @@ impl<const SLOTS: usize> FontCache<SLOTS> {
         mut flush_if_needed: impl FnMut(&mut GifPacket<N>),
     ) {
         if desc.handle == FontHandle::DEFAULT {
-            ui.draw_text(
+            ui.draw_text_batched(
                 pkt,
                 fallback_tex0,
                 [desc.x, desc.y],
-                desc.scale,
-                desc.color,
+                BuiltinTextStyle {
+                    scale: desc.scale,
+                    align: desc.align,
+                    color: desc.color,
+                    shadow: false,
+                },
                 desc.text,
+                flush_if_needed,
             );
             return;
         }
         let idx = desc.handle.0 as usize;
         let Some(slot) = self.slots.get(idx).filter(|s| s.valid) else {
-            ui.draw_text(
+            ui.draw_text_batched(
                 pkt,
                 fallback_tex0,
                 [desc.x, desc.y],
-                desc.scale,
-                desc.color,
+                BuiltinTextStyle {
+                    scale: desc.scale,
+                    align: desc.align,
+                    color: desc.color,
+                    shadow: false,
+                },
                 desc.text,
+                flush_if_needed,
             );
             return;
         };
@@ -294,6 +304,7 @@ impl<const SLOTS: usize> FontCache<SLOTS> {
             let _ = p.push_ad(GsReg::Alpha1, encode_alpha(AlphaConfig::STANDARD_BLEND));
             let _ = p.push_ad(GsReg::Test1, GsTestConfig::alpha_greater(0x01).encode());
             let _ = p.push_ad(GsReg::Tex0_1, tex_info.tex0);
+            let _ = p.push_ad(GsReg::Tex1_1, 0x21);
             let _ = p.push_ad(GsReg::Clamp1, encode_clamp(ClampMode::Clamp, ClampMode::Clamp));
             let prim = GsPrimConfig {
                 textured: true,
