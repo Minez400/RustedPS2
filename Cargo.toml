@@ -21,6 +21,9 @@ exclude = [
     "crates/runtime/examples/hello-ps2",
     "crates/runtime/examples/cube-3d",
     "crates/runtime/examples/engine-demo",
+    "crates/runtime/examples/text-and-hud",
+    "crates/runtime/examples/layers-2d-3d",
+    "crates/runtime/examples/assets-and-save",
 ]
 
 [workspace.package]

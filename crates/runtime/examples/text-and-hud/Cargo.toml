@@ -1,0 +1,19 @@
+[package]
+name = "text-and-hud"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "RustedPS2 typography, PT-BR accents, alignment, shadows, and interactive 2D HUD example"
+
+[dependencies]
+ps2 = { path = "../../ps2" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[profile.dev]
+opt-level = 2
+panic = "abort"

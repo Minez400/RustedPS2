@@ -192,7 +192,14 @@ pub fn show_menu_and_toolbar(
             egui::ComboBox::from_id_salt("target_demo_select")
                 .selected_text(&project.name)
                 .show_ui(ui, |ui| {
-                    for demo in ["engine-demo", "cube-3d", "hello-ps2"] {
+                    for demo in [
+                        "engine-demo",
+                        "text-and-hud",
+                        "layers-2d-3d",
+                        "assets-and-save",
+                        "cube-3d",
+                        "hello-ps2",
+                    ] {
                         if ui.selectable_label(project.name == demo, demo).clicked() {
                             cmd = Some(StudioCommand::SelectDemo(demo.into()));
                         }

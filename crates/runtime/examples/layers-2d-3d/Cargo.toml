@@ -1,0 +1,19 @@
+[package]
+name = "layers-2d-3d"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "RustedPS2 8-layer deferred 2D/3D render queue, visibility toggles, and collision masks"
+
+[dependencies]
+ps2 = { path = "../../ps2" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[profile.dev]
+opt-level = 2
+panic = "abort"

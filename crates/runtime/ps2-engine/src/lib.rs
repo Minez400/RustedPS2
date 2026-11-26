@@ -3,6 +3,7 @@
 pub mod app;
 pub mod app_config;
 mod app_media;
+mod app_system_tex;
 mod app_text;
 pub mod asset_loader;
 pub mod audio;

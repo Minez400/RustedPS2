@@ -163,6 +163,12 @@ pub const fn pad(port: usize) -> PadHandle {
     PadHandle { port }
 }
 
+/// Feeds DualShock `port` input into a reusable D-Pad menu controller.
+#[inline]
+pub fn update_menu(menu: &mut ps2_engine::ui::MenuState, port: usize) -> ps2_engine::ui::MenuAction {
+    rt::with_app(|app| menu.update(app.pad(port)))
+}
+
 // --- Frame timing & FPS ---
 
 #[inline]
