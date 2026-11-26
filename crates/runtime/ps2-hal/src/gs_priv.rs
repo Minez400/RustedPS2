@@ -93,6 +93,15 @@ pub mod hw {
     use crate::mmio;
     use crate::syscall::{set_gs_crt, VideoMode};
 
+    /// Resets GS hardware pipelines cleanly (`CSR_RESET + SYNC.P + PutIMR(0xFF00)`).
+    pub fn reset_gs_hardware() {
+        unsafe {
+            mmio::write_u64(GS_CSR, CSR_RESET);
+            core::arch::asm!(".word 0x0000040F", "nop", options(nostack));
+            mmio::write_u64(GS_IMR, 0xFF00);
+        }
+    }
+
     /// Resets the Graphics Synthesizer and initializes standard NTSC 640x448 32-bit video output
     /// with hardware RC1+RC2 flicker filter (`graph_initialize` behavior in `ps2sdk`).
     pub fn init_ntsc_640x448() {

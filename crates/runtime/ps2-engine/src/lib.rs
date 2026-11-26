@@ -1,8 +1,14 @@
 #![no_std]
 
+pub mod app;
 pub mod camera;
 pub mod collision;
 pub mod ecs;
+pub mod fmt_stack;
 pub mod font;
 pub mod light;
+pub mod overlay;
+pub mod scene;
+pub mod telemetry;
 pub mod ui;
+pub mod world_renderer;

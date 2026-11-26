@@ -145,6 +145,33 @@ impl<const MAX: usize> World<MAX> {
         }
     }
 
+    /// Increments an entity's Euler rotation `(rx, ry, rz)` in radians.
+    pub fn rotate_euler(&mut self, id: EntityId, rx: f32, ry: f32, rz: f32) {
+        if self.is_alive(id) {
+            let r = &mut self.rotations[id.index as usize];
+            r.x += rx;
+            r.y += ry;
+            r.z += rz;
+        }
+    }
+
+    /// Translates an entity by `(dx, dy, dz)` in world space.
+    pub fn move_by(&mut self, id: EntityId, dx: f32, dy: f32, dz: f32) {
+        if self.is_alive(id) {
+            let p = &mut self.positions[id.index as usize];
+            p.x += dx;
+            p.y += dy;
+            p.z += dz;
+        }
+    }
+
+    /// Sets uniform scale for a live entity (clamped positive).
+    pub fn set_scale(&mut self, id: EntityId, scale: f32) {
+        if self.is_alive(id) {
+            self.scales[id.index as usize] = scale.max(0.001);
+        }
+    }
+
     pub fn mesh(&self, id: EntityId) -> Option<MeshComponent> {
         if self.is_alive(id) {
             self.meshes[id.index as usize]

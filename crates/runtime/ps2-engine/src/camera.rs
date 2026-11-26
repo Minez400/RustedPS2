@@ -26,6 +26,13 @@ impl Camera {
         }
     }
 
+    /// Updates camera eye position and look-at target while keeping aspect/fov.
+    #[inline]
+    pub fn look_at(&mut self, pos: [f32; 3], target: [f32; 3]) {
+        self.position = Vec4::point(pos[0], pos[1], pos[2]);
+        self.target = Vec4::point(target[0], target[1], target[2]);
+    }
+
     /// Computes a standard right-handed view matrix (`camera looks along -Z`).
     pub fn view_matrix(&self) -> Mat4 {
         let forward = self.target.sub3(self.position).normalize3();

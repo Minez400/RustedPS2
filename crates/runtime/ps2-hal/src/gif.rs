@@ -79,6 +79,21 @@ impl<const N: usize> GifPacket<N> {
         self.count = 0;
     }
 
+    #[inline]
+    pub const fn len(&self) -> usize {
+        self.count
+    }
+
+    #[inline]
+    pub const fn is_empty(&self) -> bool {
+        self.count == 0
+    }
+
+    #[inline]
+    pub const fn remaining(&self) -> usize {
+        N.saturating_sub(1).saturating_sub(self.count)
+    }
+
     /// Appends one `(data, register_id)` `A+D` quadword to the packet.
     pub fn push_ad(&mut self, reg: GsReg, data: u64) -> Result<(), PacketOverflow> {
         let slot = self.count + 1;

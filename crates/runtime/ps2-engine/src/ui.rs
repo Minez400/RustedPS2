@@ -141,12 +141,18 @@ impl UiContext {
         let _ = pkt.push_ad(GsReg::Rgbaq, color.to_gs_rgbaq(1.0));
 
         let step_x = 6.0 * scale;
+        let line_h = 10.0 * scale;
         let glyph_w = 8.0 * scale;
         let glyph_h = 8.0 * scale;
         let mut cursor_x = pos[0];
-        let y = pos[1];
+        let mut cursor_y = pos[1];
 
         for b in text.bytes() {
+            if b == b'\n' {
+                cursor_x = pos[0];
+                cursor_y += line_h;
+                continue;
+            }
             if b == b' ' {
                 cursor_x += step_x;
                 continue;
@@ -157,7 +163,7 @@ impl UiContext {
                 GsReg::Xyz2,
                 encode_xyz2(
                     coord_to_gs_fixed4(cursor_x, self.origin_x),
-                    coord_to_gs_fixed4(y, self.origin_y),
+                    coord_to_gs_fixed4(cursor_y, self.origin_y),
                     0,
                 ),
             );
@@ -166,7 +172,7 @@ impl UiContext {
                 GsReg::Xyz2,
                 encode_xyz2(
                     coord_to_gs_fixed4(cursor_x + glyph_w, self.origin_x),
-                    coord_to_gs_fixed4(y + glyph_h, self.origin_y),
+                    coord_to_gs_fixed4(cursor_y + glyph_h, self.origin_y),
                     0,
                 ),
             );

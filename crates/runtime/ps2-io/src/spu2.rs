@@ -159,6 +159,11 @@ impl Spu2Manager {
         SPU2_RAM_TOTAL_BYTES.saturating_sub(self.ram_cursor)
     }
 
+    #[inline]
+    pub const fn used_ram_bytes(&self) -> u32 {
+        self.ram_cursor
+    }
+
     /// Claims the next free hardware voice across Core 0 (0..23) and Core 1 (24..47).
     pub fn acquire_voice(&mut self) -> Result<VoiceId, Spu2Error> {
         let mut idx = 0;
