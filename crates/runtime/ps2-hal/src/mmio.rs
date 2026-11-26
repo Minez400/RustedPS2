@@ -16,6 +16,13 @@ pub const fn to_ucab_addr(addr: usize) -> usize {
     (addr & 0x0FFF_FFFF) | UCAB_MASK
 }
 
+/// Converts a main EE RAM physical/cached address to its uncached KUSEG mirror (`0x2000_0000`).
+/// Bypassing D-Cache ensures CPU reads/writes match IOP/DMAC RAM transfers without stale lines.
+#[inline]
+pub const fn to_uncached_addr(addr: usize) -> usize {
+    (addr & 0x0FFF_FFFF) | UNCACHED_MASK
+}
+
 /// Converts a virtual/cached/uncached EE RAM address to a 31-bit physical DMA address.
 #[inline]
 pub const fn to_dma_phys_addr(addr: usize) -> u32 {

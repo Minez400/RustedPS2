@@ -111,6 +111,11 @@ pub struct PadHandle {
 
 impl PadHandle {
     #[inline]
+    pub fn is_connected(self) -> bool {
+        rt::with_app(|app| app.pad(self.port).is_connected())
+    }
+
+    #[inline]
     pub fn down(self, btn: impl Into<PadButtons>) -> bool {
         let mask = btn.into();
         rt::with_app(|app| app.pad(self.port).is_down(mask))

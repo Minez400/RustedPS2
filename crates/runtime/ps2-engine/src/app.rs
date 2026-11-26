@@ -10,6 +10,7 @@ use ps2_hal::gif::GifPacket;
 use ps2_hal::gs_priv::{FramebufferDepth, Resolution};
 use ps2_hal::timer::{FpsCounter, FpsSnapshot};
 use ps2_io::pad::PadState;
+use ps2_io::pad_driver::PadDriver;
 use ps2_io::spu2::Spu2Manager;
 use ps2_vu::math::Vec4;
 
@@ -42,6 +43,7 @@ pub struct Ps2App {
     pub(crate) spu2: Spu2Manager,
     pub(crate) pad0: PadState,
     pub(crate) pad1: PadState,
+    pub(crate) pad_driver: PadDriver,
     pub world: World<64>,
     pub camera: Camera,
     pub ui: UiContext,
@@ -108,6 +110,8 @@ impl Ps2App {
             );
         }
 
+        let pad_driver = PadDriver::init();
+
         let mut app = Self {
             vram,
             db,
@@ -119,6 +123,7 @@ impl Ps2App {
             spu2: Spu2Manager::new(),
             pad0: PadState::default(),
             pad1: PadState::default(),
+            pad_driver,
             world,
             camera,
             ui,
@@ -291,9 +296,11 @@ impl Ps2App {
         self.world.move_by(id, dx, dy, dz);
     }
 
-    /// Starts a new frame: resets active debug lines, begins Timer0 work counter, and clears GS targets.
+    /// Starts a new frame: polls DualShock 2 hardware pads, resets debug lines, begins Timer0 work counter, and clears GS targets.
     pub fn begin_frame(&mut self) {
         self.fps.begin_work();
+        self.pad_driver.poll(0, &mut self.pad0);
+        self.pad_driver.poll(1, &mut self.pad1);
         self.debug_line_count = 0;
         self.overlay_started = false;
         self.pkt.clear();

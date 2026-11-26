@@ -1,5 +1,5 @@
 //! PlayStation 2 Subsystem Interface (SIF / SBUS) registers & EE<->IOP RPC contracts.
-//! Addresses and Server IDs verified against `ps2sdk/ee/kernel/include/sifcmd.h`, `ee_regs.h`, and `ps2tek`.
+//! Addresses, structs, and server IDs verified against `ps2sdk/common/include/sifcmd-common.h` and `sifdma.h`.
 
 /// EE SBUS / SIF register map (`0x1000_F200..=0x1000_F260`).
 pub const SIF_REG_MSCOM: usize = 0x1000_F200;
@@ -12,10 +12,29 @@ pub const SIF_REG_CTRL: usize = 0x1000_F240;
 pub const D5_SIF0_IOP_TO_EE_BASE: usize = 0x1000_C000;
 pub const D6_SIF1_EE_TO_IOP_BASE: usize = 0x1000_C400;
 
-/// `SMFLAG` bit indicating IOP SIF RPC daemon is initialized and ready.
+/// DMAC `D_STAT` bit for channel 5 (`SIF0`).
+pub const DMAC_STAT_SIF0: u32 = 1 << 5;
+
+/// `SMFLAG` status bits indicating IOP SIF initialization state.
 pub const SIF_STAT_SIFINIT: u32 = 0x0001_0000;
-/// `SMFLAG` bit indicating EE<->IOP boot handshake completed.
+pub const SIF_STAT_CMDINIT: u32 = 0x0002_0000;
 pub const SIF_STAT_BOOTEND: u32 = 0x0004_0000;
+
+/// SIF DMA transfer attributes (`sifdma.h`).
+pub const SIF_DMA_INT_I: i32 = 0x02;
+pub const SIF_DMA_INT_O: i32 = 0x04;
+pub const SIF_DMA_ERT: i32 = 0x40;
+
+/// SIF system command IDs (`sifcmd-common.h`).
+pub const SIF_CMD_ID_SYSTEM: u32 = 0x8000_0000;
+pub const SIF_CMD_CHANGE_SADDR: u32 = SIF_CMD_ID_SYSTEM;
+pub const SIF_CMD_SET_SREG: u32 = SIF_CMD_ID_SYSTEM | 1;
+pub const SIF_CMD_INIT_CMD: u32 = SIF_CMD_ID_SYSTEM | 2;
+pub const SIF_CMD_RESET_CMD: u32 = SIF_CMD_ID_SYSTEM | 3;
+pub const SIF_CMD_RPC_END: u32 = SIF_CMD_ID_SYSTEM | 8;
+pub const SIF_CMD_RPC_BIND: u32 = SIF_CMD_ID_SYSTEM | 9;
+pub const SIF_CMD_RPC_CALL: u32 = SIF_CMD_ID_SYSTEM | 10;
+pub const SIF_CMD_RPC_RDATA: u32 = SIF_CMD_ID_SYSTEM | 12;
 
 /// Standard PS2 IOP SIFRPC server IDs (verified against `ps2sdk`).
 #[repr(u32)]
@@ -24,33 +43,54 @@ pub enum SifServerId {
     FileIo = 0x8000_0001,
     LoadFile = 0x8000_0006,
     PadManNew = 0x8000_0100,
+    PadManNewPort2 = 0x8000_0101,
     PadManOld = 0x8000_010F,
+    PadManOldPort2 = 0x8000_011F,
     McServ = 0x8000_0400,
     AudSrv = 0x8708_84D0,
 }
 
-/// 16-byte aligned SIF command packet header sent over SIF1 DMA.
+/// 16-byte aligned SIF command packet header (`t_SifCmdHeader` in `sifcmd-common.h`).
+/// Word 0 packs `psize: u8` (bits 0..8) and `dsize: 24-bit` (bits 8..32).
 #[repr(C, align(16))]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SifCmdHeader {
-    pub psize: u32,
-    pub dsize: u32,
+    pub psize_dsize: u32,
     pub dest_iop_addr: u32,
     pub cid: u32,
+    pub opt: u32,
 }
 
 impl SifCmdHeader {
+    #[inline]
     pub const fn new(psize: u32, dsize: u32, dest_iop_addr: u32, cid: u32) -> Self {
         Self {
-            psize,
-            dsize,
+            psize_dsize: (psize & 0xFF) | ((dsize & 0x00FF_FFFF) << 8),
             dest_iop_addr,
             cid,
+            opt: 0,
         }
+    }
+
+    #[inline]
+    pub const fn with_opt(mut self, opt: u32) -> Self {
+        self.opt = opt;
+        self
+    }
+
+    #[inline]
+    pub const fn psize(self) -> u32 {
+        self.psize_dsize & 0xFF
+    }
+
+    #[inline]
+    pub const fn dsize(self) -> u32 {
+        self.psize_dsize >> 8
     }
 }
 
-/// Descriptor for a DMA transfer between EE RAM and IOP RAM across SIF1.
+/// C-ABI descriptor (`t_SifDmaTransfer` in `sifdma.h`) passed to `sceSifSetDma` (`0x77`).
+#[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SifDmaTransfer {
     pub src_ee_phys: u32,
