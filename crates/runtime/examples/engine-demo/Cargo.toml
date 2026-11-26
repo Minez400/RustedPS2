@@ -3,16 +3,10 @@ name = "engine-demo"
 version = "0.1.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
-description = "Phase 3 native PS2 showcase: ps2-engine SoA World, Camera, LightRig, BVH, and 2D GS HUD with bitmap font at 60 FPS"
+description = "RustedPS2 showcase powered by the ergonomic single-dep ps2::prelude::* SDK"
 
 [dependencies]
-ps2-dma = { path = "../../ps2-dma" }
-ps2-engine = { path = "../../ps2-engine" }
-ps2-formats = { path = "../../../shared/ps2-formats" }
-ps2-gs = { path = "../../ps2-gs" }
-ps2-hal = { path = "../../ps2-hal" }
-ps2-io = { path = "../../ps2-io" }
-ps2-vu = { path = "../../ps2-vu" }
+ps2 = { path = "../../ps2" }
 
 [profile.release]
 opt-level = 3

@@ -1,8 +1,10 @@
 //! Ultra-ergonomic free-function API exposed via `ps2::prelude::*`.
 
 use ps2_engine::app::{EngineError, ResolutionReport};
+use ps2_engine::audio::{AudioError, SoundHandle};
 use ps2_engine::custom_font::{FontError, FontHandle};
 use ps2_engine::ecs::EntityId;
+use ps2_engine::mesh_loader::{MeshError, MeshHandle};
 use ps2_engine::scene::SceneId;
 use ps2_engine::sprite::SpriteParams;
 use ps2_engine::telemetry::MemoryStats;
@@ -149,6 +151,15 @@ impl PadHandle {
     pub fn right_stick(self) -> [f32; 2] {
         rt::with_app(|app| app.pad(self.port).right_stick())
     }
+
+    #[inline]
+    pub fn rumble(self, small: bool, large: u8) {
+        rt::with_app(|app| {
+            let mut st = *app.pad(self.port);
+            st.set_rumble(small, large);
+            app.set_pad_state(self.port, st);
+        });
+    }
 }
 
 #[inline]
@@ -285,6 +296,24 @@ pub fn move_by(id: EntityId, dx: f32, dy: f32, dz: f32) {
 }
 
 #[inline]
+pub fn set_pos(id: EntityId, pos: [f32; 3]) {
+    rt::with_app(|app| {
+        app.world
+            .set_position(id, ps2_vu::math::Vec4::point(pos[0], pos[1], pos[2]));
+    });
+}
+
+#[inline]
+pub fn sin(rad: f32) -> f32 {
+    ps2_vu::trig::sin_f32(rad)
+}
+
+#[inline]
+pub fn cos(rad: f32) -> f32 {
+    ps2_vu::trig::cos_f32(rad)
+}
+
+#[inline]
 pub fn set_camera(pos: [f32; 3], target: [f32; 3]) {
     rt::with_app(|app| app.camera.look_at(pos, target));
 }
@@ -331,6 +360,38 @@ pub fn load_font(path: &str) -> FontHandle {
 #[inline]
 pub fn try_load_font(path: &str) -> Result<FontHandle, FontError> {
     rt::with_app(|app| app.load_font(path))
+}
+
+#[inline]
+pub fn load_sound(path: &str) -> SoundHandle {
+    try_load_sound(path).unwrap_or(SoundHandle::INVALID)
+}
+
+#[inline]
+pub fn try_load_sound(path: &str) -> Result<SoundHandle, AudioError> {
+    rt::with_app(|app| app.load_sound(path))
+}
+
+#[inline]
+pub fn play_sound(sound: SoundHandle) {
+    rt::with_app(|app| {
+        let _ = app.play_sound(sound, 1.0, 0.0);
+    });
+}
+
+#[inline]
+pub fn load_model(path: &str) -> MeshHandle {
+    try_load_model(path).unwrap_or(MeshHandle::INVALID)
+}
+
+#[inline]
+pub fn try_load_model(path: &str) -> Result<MeshHandle, MeshError> {
+    rt::with_app(|app| app.load_mesh(path))
+}
+
+#[inline]
+pub fn draw_model(mesh: MeshHandle, pos: [f32; 3], rot: [f32; 3], scale: f32) {
+    rt::with_app(|app| app.draw_mesh(mesh, pos, rot, scale));
 }
 
 #[inline]

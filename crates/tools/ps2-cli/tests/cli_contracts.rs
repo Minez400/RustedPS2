@@ -107,6 +107,15 @@ fn parses_phase2_cook_pack_and_iso_commands() {
     );
 
     assert_eq!(
+        parse_args(&["cook-font", "ui.ttf", "ui.ps2font", "--size", "24"]),
+        Ok(Command::CookFont {
+            input: PathBuf::from("ui.ttf"),
+            output: PathBuf::from("ui.ps2font"),
+            size: 24,
+        })
+    );
+
+    assert_eq!(
         parse_args(&["pack", "level1.rpak", "hero.ps2mesh", "hero.ps2tex"]),
         Ok(Command::Pack {
             output: PathBuf::from("level1.rpak"),

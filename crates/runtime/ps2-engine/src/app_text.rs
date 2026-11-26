@@ -1,0 +1,203 @@
+//! Font loading, UTF-8 / shadow typography, built-in 5x7 text, and diagnostic debug overlay.
+
+use core::fmt::Arguments;
+
+use ps2_formats::{fnv1a_64, AssetKind, Rgba32};
+
+use crate::app::Ps2App;
+use crate::asset_loader::lookup_asset_by_hash;
+use crate::custom_font::{FontDrawDesc, FontError, FontHandle, TextAlign, TextStyle};
+use crate::fmt_stack::format_stack;
+use crate::overlay::{draw_debug_overlay, OverlayFrameInfo};
+
+impl Ps2App {
+    /// Loads a pre-cooked `.ps2font` by virtual path (e.g. `"pixel.ttf"`) from mounted `.rpak`.
+    pub fn load_font(&mut self, name: &str) -> Result<FontHandle, FontError> {
+        let hash = fnv1a_64(name);
+        if let Some(existing) = self.fonts.find_by_hash(hash) {
+            return Ok(existing);
+        }
+        let (bytes, _) = lookup_asset_by_hash(self.rpak_bytes, hash, Some(AssetKind::Font))
+            .map_err(|_| FontError::NotFound)?;
+        self.fonts.load_ps2font_by_hash(
+            hash,
+            bytes,
+            true,
+            &mut self.textures,
+            &mut self.vram,
+            &mut self.staging.cube_clut,
+        )
+    }
+
+    pub fn load_font_bytes(&mut self, name: &str, ps2font_bytes: &[u8]) -> Result<FontHandle, FontError> {
+        self.fonts.load_ps2font_bytes(
+            name,
+            ps2font_bytes,
+            false,
+            &mut self.textures,
+            &mut self.vram,
+            &mut self.staging.cube_clut,
+        )
+    }
+
+    pub fn load_font_pinned(&mut self, name: &str, ps2font_bytes: &[u8]) -> Result<FontHandle, FontError> {
+        self.fonts.load_ps2font_bytes(
+            name,
+            ps2font_bytes,
+            true,
+            &mut self.textures,
+            &mut self.vram,
+            &mut self.staging.cube_clut,
+        )
+    }
+
+    #[inline]
+    pub fn measure_text(&self, font: FontHandle, scale: f32, msg: &str) -> (f32, f32) {
+        self.fonts.measure(font, scale, msg)
+    }
+
+    pub fn draw_font_text(
+        &mut self,
+        font: FontHandle,
+        x: f32,
+        y: f32,
+        scale: f32,
+        color: Rgba32,
+        msg: &str,
+    ) {
+        self.ensure_overlay();
+        self.fonts.emit_text(
+            &mut self.pkt,
+            &self.ui,
+            &self.textures,
+            self.font_tex0,
+            FontDrawDesc {
+                handle: font,
+                x,
+                y,
+                scale,
+                align: TextAlign::Left,
+                color,
+                text: msg,
+            },
+            Self::flush_gif_if_needed,
+        );
+    }
+
+    pub fn draw_font_text_styled(
+        &mut self,
+        font: FontHandle,
+        x: f32,
+        y: f32,
+        style: TextStyle,
+        msg: &str,
+    ) {
+        self.ensure_overlay();
+        if style.shadow {
+            let shadow_col = Rgba32::new(0, 0, 0, (style.color.a / 2).max(0x20));
+            self.fonts.emit_text(
+                &mut self.pkt,
+                &self.ui,
+                &self.textures,
+                self.font_tex0,
+                FontDrawDesc {
+                    handle: font,
+                    x: x + 2.0 * style.scale,
+                    y: y + 2.0 * style.scale,
+                    scale: style.scale,
+                    align: style.align,
+                    color: shadow_col,
+                    text: msg,
+                },
+                Self::flush_gif_if_needed,
+            );
+        }
+        self.fonts.emit_text(
+            &mut self.pkt,
+            &self.ui,
+            &self.textures,
+            self.font_tex0,
+            FontDrawDesc {
+                handle: font,
+                x,
+                y,
+                scale: style.scale,
+                align: style.align,
+                color: style.color,
+                text: msg,
+            },
+            Self::flush_gif_if_needed,
+        );
+    }
+
+    pub fn draw_font_text_shadow(
+        &mut self,
+        font: FontHandle,
+        x: f32,
+        y: f32,
+        color: Rgba32,
+        msg: &str,
+    ) {
+        self.draw_font_text_styled(
+            font,
+            x,
+            y,
+            TextStyle {
+                color,
+                shadow: true,
+                ..TextStyle::default()
+            },
+            msg,
+        );
+    }
+
+    pub fn draw_font_text_fmt(
+        &mut self,
+        font: FontHandle,
+        x: f32,
+        y: f32,
+        color: Rgba32,
+        args: Arguments<'_>,
+    ) {
+        let formatted = format_stack::<192>(args);
+        self.draw_font_text(font, x, y, 1.0, color, formatted.as_str());
+    }
+
+    pub fn text(&mut self, x: f32, y: f32, color: Rgba32, msg: &str) {
+        self.ensure_overlay();
+        self.ui
+            .draw_text(&mut self.pkt, self.font_tex0, [x, y], 1.0, color, msg);
+    }
+
+    pub fn text_fmt(&mut self, x: f32, y: f32, color: Rgba32, args: Arguments<'_>) {
+        let formatted = format_stack::<192>(args);
+        self.text(x, y, color, formatted.as_str());
+    }
+
+    pub fn debug_line_fmt(&mut self, args: Arguments<'_>) {
+        if self.debug_line_count < self.debug_lines.len() {
+            self.debug_lines[self.debug_line_count] = format_stack::<96>(args);
+            self.debug_line_count += 1;
+        }
+    }
+
+    /// Renders a Pyrite64-style diagnostic HUD strip with FPS, frame time, resolution, EE RAM & VRAM free.
+    pub fn debug_overlay(&mut self) {
+        self.ensure_overlay();
+        let snap = self.fps.snapshot();
+        let mem = self.memory_stats();
+        let alive = self.world.alive_count();
+        draw_debug_overlay(
+            &mut self.pkt,
+            &self.ui,
+            OverlayFrameInfo {
+                font_tex0: self.font_tex0,
+                resolution: self.resolution,
+                fps: snap,
+                mem,
+                alive_entities: alive,
+                extra_lines: &self.debug_lines[..self.debug_line_count],
+            },
+        );
+    }
+}

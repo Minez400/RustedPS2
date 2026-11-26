@@ -69,13 +69,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-ps2-formats = {{ path = "{sdk_slash}/crates/shared/ps2-formats" }}
-ps2-hal = {{ path = "{sdk_slash}/crates/runtime/ps2-hal" }}
-ps2-dma = {{ path = "{sdk_slash}/crates/runtime/ps2-dma" }}
-ps2-vu = {{ path = "{sdk_slash}/crates/runtime/ps2-vu" }}
-ps2-gs = {{ path = "{sdk_slash}/crates/runtime/ps2-gs" }}
-ps2-io = {{ path = "{sdk_slash}/crates/runtime/ps2-io" }}
-ps2-engine = {{ path = "{sdk_slash}/crates/runtime/ps2-engine" }}
+ps2 = {{ path = "{sdk_slash}/crates/runtime/ps2" }}
 
 [profile.release]
 opt-level = 3
@@ -94,6 +88,18 @@ panic = "abort"
     let ld_script = "{sdk_slash}/toolchains/linkscripts/ps2_ee.ld";
     println!("cargo:rerun-if-changed={{ld_script}}");
     println!("cargo:rustc-link-arg=-T{{ld_script}}");
+
+    let cooked_rpak = std::path::Path::new("target/cooked/data.rpak");
+    println!("cargo:rerun-if-changed=assets");
+    println!("cargo:rerun-if-changed=target/cooked/data.rpak");
+    if cooked_rpak.is_file() {{
+        let abs = std::fs::canonicalize(cooked_rpak).expect("canonical data.rpak");
+        let clean = abs.to_string_lossy();
+        let clean = clean.strip_prefix(r"\\?\").unwrap_or(&clean).replace('\\', "/");
+        let out_dir = std::env::var("OUT_DIR").expect("OUT_DIR");
+        let rs = format!("pub static RPAK_BYTES: &[u8] = include_bytes!(\"{{clean}}\");\n");
+        let _ = std::fs::write(std::path::Path::new(&out_dir).join("rustedps2_rpak.rs"), rs);
+    }}
 }}
 "#
     );
@@ -143,197 +149,84 @@ fn main_rs_for(template: ProjectTemplate) -> &'static str {
 
 const TEMPLATE_GAME_3D: &str = r#"#![no_std]
 #![no_main]
-#![cfg_attr(target_arch = "mips", feature(asm_experimental_arch))]
 
-use core::panic::PanicInfo;
+use ps2::prelude::*;
 
-use ps2_engine::camera::Camera;
-use ps2_engine::ecs::World;
-use ps2_engine::ui::{Rect, UiContext};
-use ps2_formats::{PixelStorageMode, Rgba32};
-use ps2_hal::gif::GifPacket;
-use ps2_hal::gs_regs::{
-    coord_to_gs_fixed4, encode_frame, encode_scissor, encode_xyoffset, encode_zbuf, GsReg,
-};
-use ps2_vu::math::Vec4;
+#[ps2::main]
+fn main() {
+    let cube = spawn_cube([0.0, 0.0, 0.0], 1.15);
+    set_camera([0.0, 2.0, 5.8], [0.0, 0.0, 0.0]);
 
-const SCREEN_W: f32 = 640.0;
-const SCREEN_H: f32 = 448.0;
+    while next_frame() {
+        let dt = dt();
+        rotate(cube, 0.4 * dt, 0.9 * dt, 0.0);
 
-#[unsafe(no_mangle)]
-pub extern "C" fn ps2_main() -> ! {
-    let mut world = World::<32>::new();
-    let _cam = Camera::new(Vec4::point(0.0, 2.0, 6.0), Vec4::point(0.0, 0.0, 0.0), SCREEN_W / SCREEN_H);
-    let _ = world.spawn(Vec4::point(0.0, 0.0, 0.0), [0.0; 3], 1.0, 1.0, None);
-    let ui = UiContext::new(SCREEN_W, SCREEN_H);
-
-    #[cfg(target_arch = "mips")]
-    {
-        ps2_hal::gs_priv::hw::init_ntsc_640x448();
-        ps2_hal::dmac::hw::enable_dmac();
-        let mut pkt = GifPacket::<64>::new();
-        loop {
-            pkt.clear();
-            let _ = pkt.push_ad(GsReg::Frame1, encode_frame(0, 10, PixelStorageMode::Psmct32, 0));
-            let _ = pkt.push_ad(GsReg::Zbuf1, encode_zbuf(140, PixelStorageMode::Psmz24, false));
-            let _ = pkt.push_ad(
-                GsReg::Xyoffset1,
-                encode_xyoffset(coord_to_gs_fixed4(ui.origin_x, 0.0), coord_to_gs_fixed4(ui.origin_y, 0.0)),
-            );
-            let _ = pkt.push_ad(GsReg::Scissor1, encode_scissor(0, 639, 0, 447));
-            let _ = pkt.push_ad(GsReg::Prmodecont, 1);
-            ui.begin_overlay(&mut pkt);
-            ui.draw_rect(&mut pkt, Rect::new(0.0, 0.0, SCREEN_W, SCREEN_H), world.clear_color);
-            ui.draw_panel(
-                &mut pkt,
-                Rect::new(24.0, 24.0, 280.0, 64.0),
-                Rgba32::new(16, 28, 52, 0x80),
-                Rgba32::new(80, 180, 255, 0x80),
-            );
-            ps2_hal::dmac::hw::send_gif_normal(pkt.finish_eop());
-            ps2_hal::gs_priv::hw::wait_vsync();
+        if pad(0).just_pressed(Btn::Select) {
+            set_resolution(Res::Ntsc320x224);
+        } else if pad(0).just_pressed(Btn::Start) {
+            set_resolution(Res::Ntsc640x448);
         }
-    }
 
-    #[cfg(not(target_arch = "mips"))]
-    loop {
-        core::hint::spin_loop();
-    }
-}
-
-#[panic_handler]
-fn panic(_: &PanicInfo<'_>) -> ! {
-    loop {
-        #[cfg(target_arch = "mips")]
-        unsafe {
-            core::arch::asm!("nop", "nop", "nop", "nop", "nop", "nop", options(nomem, nostack));
-        }
-        #[cfg(not(target_arch = "mips"))]
-        core::hint::spin_loop();
+        draw_scene();
+        show_debug();
+        text!(20, 412, CYAN, "{} | {:.1} FPS | RAM: {} KB | VRAM: {} KB",
+            resolution_name(), fps(), free_ram_kb(), free_vram_kb());
     }
 }
 "#;
 
 const TEMPLATE_GAME_2D: &str = r#"#![no_std]
 #![no_main]
-#![cfg_attr(target_arch = "mips", feature(asm_experimental_arch))]
 
-use core::panic::PanicInfo;
+use ps2::prelude::*;
 
-use ps2_engine::ui::{Rect, UiContext};
-use ps2_formats::{PixelStorageMode, Rgba32};
-use ps2_hal::gif::GifPacket;
-use ps2_hal::gs_regs::{
-    coord_to_gs_fixed4, encode_frame, encode_scissor, encode_xyoffset, GsReg,
-};
+#[ps2::main]
+fn main() {
+    set_resolution(Res::Ntsc320x224); // Pixel-art NI + ~3.6 MB VRAM livre!
+    set_clear_color(rgb(14, 18, 34));
 
-#[unsafe(no_mangle)]
-pub extern "C" fn ps2_main() -> ! {
-    let ui = UiContext::new(640.0, 448.0);
-    #[cfg(target_arch = "mips")]
-    {
-        ps2_hal::gs_priv::hw::init_ntsc_640x448();
-        ps2_hal::dmac::hw::enable_dmac();
-        let mut pkt = GifPacket::<64>::new();
-        let mut bx = 64.0f32;
-        let mut vx = 4.0f32;
-        loop {
-            pkt.clear();
-            let _ = pkt.push_ad(GsReg::Frame1, encode_frame(0, 10, PixelStorageMode::Psmct32, 0));
-            let _ = pkt.push_ad(
-                GsReg::Xyoffset1,
-                encode_xyoffset(coord_to_gs_fixed4(ui.origin_x, 0.0), coord_to_gs_fixed4(ui.origin_y, 0.0)),
-            );
-            let _ = pkt.push_ad(GsReg::Scissor1, encode_scissor(0, 639, 0, 447));
-            let _ = pkt.push_ad(GsReg::Prmodecont, 1);
-            ui.begin_overlay(&mut pkt);
-            ui.draw_rect(&mut pkt, Rect::new(0.0, 0.0, 640.0, 448.0), Rgba32::new(14, 18, 34, 0x80));
-            ui.draw_rect(&mut pkt, Rect::new(bx, 192.0, 64.0, 64.0), Rgba32::new(80, 230, 140, 0x80));
-            ps2_hal::dmac::hw::send_gif_normal(pkt.finish_eop());
-            ps2_hal::gs_priv::hw::wait_vsync();
-            bx += vx;
-            if bx < 24.0 || bx > 552.0 {
-                vx = -vx;
-            }
+    let logo = load_image("logo.png");
+    let font = load_font("ui.ttf");
+    let mut x = 80.0f32;
+    let mut vx = 90.0f32;
+
+    while next_frame() {
+        let dt = dt();
+        x += (vx + pad(0).stick_x() * 140.0) * dt;
+        if x < 16.0 || x > 240.0 {
+            vx = -vx;
         }
-    }
-    #[cfg(not(target_arch = "mips"))]
-    loop {
-        core::hint::spin_loop();
-    }
-}
 
-#[panic_handler]
-fn panic(_: &PanicInfo<'_>) -> ! {
-    loop {
-        #[cfg(target_arch = "mips")]
-        unsafe {
-            core::arch::asm!("nop", "nop", "nop", "nop", "nop", "nop", options(nomem, nostack));
-        }
-        #[cfg(not(target_arch = "mips"))]
-        core::hint::spin_loop();
+        draw_image(logo, x, 92.0);
+        text!(font, 16, 16, WHITE, "RustedPS2 2D | FPS: {:.1}", fps());
+        show_debug();
     }
 }
 "#;
 
 const TEMPLATE_HOMEBREW_APP: &str = r#"#![no_std]
 #![no_main]
-#![cfg_attr(target_arch = "mips", feature(asm_experimental_arch))]
 
-use core::panic::PanicInfo;
+use ps2::prelude::*;
 
-use ps2_engine::ui::{MenuState, Rect, UiContext};
-use ps2_formats::{PixelStorageMode, Rgba32};
-use ps2_hal::gif::GifPacket;
-use ps2_hal::gs_regs::{
-    coord_to_gs_fixed4, encode_frame, encode_scissor, encode_xyoffset, GsReg,
-};
+#[ps2::main]
+fn main() {
+    set_clear_color(rgb(10, 14, 24));
+    let mut hires = true;
 
-#[unsafe(no_mangle)]
-pub extern "C" fn ps2_main() -> ! {
-    let ui = UiContext::new(640.0, 448.0);
-    let _menu = MenuState::new(3);
-    #[cfg(target_arch = "mips")]
-    {
-        ps2_hal::gs_priv::hw::init_ntsc_640x448();
-        ps2_hal::dmac::hw::enable_dmac();
-        let mut pkt = GifPacket::<64>::new();
-        loop {
-            pkt.clear();
-            let _ = pkt.push_ad(GsReg::Frame1, encode_frame(0, 10, PixelStorageMode::Psmct32, 0));
-            let _ = pkt.push_ad(
-                GsReg::Xyoffset1,
-                encode_xyoffset(coord_to_gs_fixed4(ui.origin_x, 0.0), coord_to_gs_fixed4(ui.origin_y, 0.0)),
-            );
-            let _ = pkt.push_ad(GsReg::Scissor1, encode_scissor(0, 639, 0, 447));
-            let _ = pkt.push_ad(GsReg::Prmodecont, 1);
-            ui.begin_overlay(&mut pkt);
-            ui.draw_rect(&mut pkt, Rect::new(0.0, 0.0, 640.0, 448.0), Rgba32::new(10, 14, 24, 0x80));
-            ui.draw_panel(
-                &mut pkt,
-                Rect::new(40.0, 32.0, 560.0, 384.0),
-                Rgba32::new(18, 26, 44, 0x80),
-                Rgba32::new(96, 176, 255, 0x80),
-            );
-            ps2_hal::dmac::hw::send_gif_normal(pkt.finish_eop());
-            ps2_hal::gs_priv::hw::wait_vsync();
+    while next_frame() {
+        if pad(0).just_pressed(Btn::Cross) {
+            hires = !hires;
+            set_resolution(if hires { Res::Ntsc640x448 } else { Res::Ntsc320x224 });
         }
-    }
-    #[cfg(not(target_arch = "mips"))]
-    loop {
-        core::hint::spin_loop();
-    }
-}
 
-#[panic_handler]
-fn panic(_: &PanicInfo<'_>) -> ! {
-    loop {
-        #[cfg(target_arch = "mips")]
-        unsafe {
-            core::arch::asm!("nop", "nop", "nop", "nop", "nop", "nop", options(nomem, nostack));
-        }
-        #[cfg(not(target_arch = "mips"))]
-        core::hint::spin_loop();
+        let m = memory_stats();
+        show_debug();
+        text!(24, 96, WHITE, "PlayStation 2 Hardware Monitor");
+        text!(24, 116, CYAN, "Resolucao: {} | {:.1} FPS ({:.2} ms)", resolution_name(), fps(), frame_time_ms());
+        text!(24, 134, GREEN, "EE RAM Livre: {} KB (Static {} KB)", m.ee_free_kb(), m.ee_static_bytes / 1024);
+        text!(24, 152, YELLOW, "GS VRAM Livre: {} KB / 4096 KB", m.vram_free_kb());
+        text!(24, 170, GRAY, "SPU2 Livre: {} KB | Pressione X para mudar resolucao", m.spu2_free_kb());
     }
 }
 "#;

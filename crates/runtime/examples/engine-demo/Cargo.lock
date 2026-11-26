@@ -6,12 +6,20 @@ version = 4
 name = "engine-demo"
 version = "0.1.0"
 dependencies = [
+ "ps2",
+]
+
+[[package]]
+name = "ps2"
+version = "0.1.0"
+dependencies = [
  "ps2-dma",
  "ps2-engine",
  "ps2-formats",
  "ps2-gs",
  "ps2-hal",
  "ps2-io",
+ "ps2-macros",
  "ps2-vu",
 ]
 
@@ -62,6 +70,10 @@ dependencies = [
  "ps2-formats",
  "ps2-hal",
 ]
+
+[[package]]
+name = "ps2-macros"
+version = "0.1.0"
 
 [[package]]
 name = "ps2-vu"

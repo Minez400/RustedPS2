@@ -14,6 +14,7 @@ pub enum GsReg {
     Xyz2 = 0x05,
     Tex0_1 = 0x06,
     Clamp1 = 0x08,
+    Xyz3 = 0x0D,
     Tex1_1 = 0x14,
     Xyoffset1 = 0x18,
     Prmodecont = 0x1A,

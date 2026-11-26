@@ -1,18 +1,21 @@
 //! Single-import prelude (`use ps2::prelude::*;`).
 
 pub use crate::api::{
-    cpu_usage, draw_image, draw_nine_slice, draw_scene, draw_sprite_ex, dt, fps, fps_snapshot,
-    free_ram_bytes, free_ram_kb, free_ram_mb, free_spu2_kb, free_vram_bytes, free_vram_kb,
-    load_font, load_image, load_scene, measure_text, memory_stats, move_by, next_frame, pad,
-    resolution, resolution_name, rgb, rgba, rotate, screen_size, set_16bit_color, set_camera,
-    set_clear_color, set_resolution, show_debug, spawn_colored_cube, spawn_cube, try_load_font,
-    try_load_image, try_set_resolution, try_spawn_cube, Btn, PadHandle, Res, BLACK, BLUE, CYAN,
-    GRAY, GREEN, MAGENTA, RED, WHITE, YELLOW,
+    cos, cpu_usage, draw_image, draw_model, draw_nine_slice, draw_scene, draw_sprite_ex, dt, fps,
+    fps_snapshot, free_ram_bytes, free_ram_kb, free_ram_mb, free_spu2_kb, free_vram_bytes,
+    free_vram_kb, load_font, load_image, load_model, load_scene, load_sound, measure_text,
+    memory_stats, move_by, next_frame, pad, play_sound, resolution, resolution_name, rgb, rgba,
+    rotate, screen_size, set_16bit_color, set_camera, set_clear_color, set_pos, set_resolution,
+    show_debug, sin, spawn_colored_cube, spawn_cube, try_load_font, try_load_image,
+    try_load_model, try_load_sound, try_set_resolution, try_spawn_cube, Btn, PadHandle, Res, BLACK,
+    BLUE, CYAN, GRAY, GREEN, MAGENTA, RED, WHITE, YELLOW,
 };
 pub use crate::{debug_line, text, text_shadow};
 pub use ps2_engine::app::{AppConfig, EngineError, GameApp, Ps2App, ResolutionReport};
+pub use ps2_engine::audio::SoundHandle;
 pub use ps2_engine::custom_font::{FontHandle, TextAlign, TextStyle};
 pub use ps2_engine::ecs::EntityId;
+pub use ps2_engine::mesh_loader::MeshHandle;
 pub use ps2_engine::sprite::SpriteParams;
 pub use ps2_engine::telemetry::MemoryStats;
 pub use ps2_engine::texture::TextureHandle;

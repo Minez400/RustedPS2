@@ -136,7 +136,14 @@ pub fn read_stack_pointer() -> usize {
         let sp: usize;
         // Safety: Reading `$29` (`$sp`) has no memory or side effects.
         unsafe {
-            core::arch::asm!("move {0}, $29", out(reg) sp, options(nomem, nostack, preserves_flags));
+            core::arch::asm!(
+                ".set push",
+                ".set noat",
+                "move {0}, $29",
+                ".set pop",
+                out(reg) sp,
+                options(nomem, nostack, preserves_flags),
+            );
         }
         sp
     }
