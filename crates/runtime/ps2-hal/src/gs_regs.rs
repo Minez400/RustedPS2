@@ -87,6 +87,40 @@ pub const fn encode_scissor(x0: u16, x1: u16, y0: u16, y1: u16) -> u64 {
         | (((y1 as u64) & 0x7FF) << 48)
 }
 
+/// GS `TEST.ATST` alpha test comparison modes (verified against `ps2tek` / `ps2sdk`).
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AlphaTestMethod {
+    Never = 0,
+    Always = 1,
+    Less = 2,
+    Lequal = 3,
+    Equal = 4,
+    Gequal = 5,
+    Greater = 6,
+    NotEqual = 7,
+}
+
+/// GS `TEST.AFAIL` action when alpha test fails.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AlphaFailMethod {
+    Keep = 0,
+    FbOnly = 1,
+    ZbOnly = 2,
+    RgbOnly = 3,
+}
+
+/// GS `TEST.ZTST` depth test comparison modes.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DepthTestMethod {
+    Never = 0,
+    Always = 1,
+    Gequal = 2,
+    Greater = 3,
+}
+
 /// Configuration for GS `TEST_1`/`TEST_2` (`0x47`/`0x48`) pixel test register.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GsTestConfig {
@@ -101,17 +135,31 @@ pub struct GsTestConfig {
 }
 
 impl GsTestConfig {
-    /// Depth test enabled with `ALWAYS` (method `1`), alpha test disabled.
+    /// Depth test enabled with `ALWAYS` (`1`), alpha test disabled.
     pub const DEPTH_ALWAYS: Self = Self {
         alpha_test_enable: false,
-        alpha_test_method: 0,
+        alpha_test_method: AlphaTestMethod::Never as u8,
         alpha_ref: 0,
-        alpha_fail_method: 0,
+        alpha_fail_method: AlphaFailMethod::Keep as u8,
         dest_alpha_test_enable: false,
         dest_alpha_test_mode: false,
         depth_test_enable: true,
-        depth_test_method: 1,
+        depth_test_method: DepthTestMethod::Always as u8,
     };
+
+    /// Alpha cutout (`A > ref_alpha`) keeping depth test `ALWAYS` (ideal for crisp HUD text/sprites).
+    pub const fn alpha_greater(alpha_ref: u8) -> Self {
+        Self {
+            alpha_test_enable: true,
+            alpha_test_method: AlphaTestMethod::Greater as u8,
+            alpha_ref,
+            alpha_fail_method: AlphaFailMethod::Keep as u8,
+            dest_alpha_test_enable: false,
+            dest_alpha_test_mode: false,
+            depth_test_enable: true,
+            depth_test_method: DepthTestMethod::Always as u8,
+        }
+    }
 
     #[inline]
     pub const fn encode(self) -> u64 {

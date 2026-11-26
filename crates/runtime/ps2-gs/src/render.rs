@@ -9,6 +9,7 @@ pub struct GsDoubleBuffer {
     fbw: u8,
     psm: PixelStorageMode,
     draw_index: usize,
+    flicker_filter: bool,
 }
 
 impl GsDoubleBuffer {
@@ -19,6 +20,15 @@ impl GsDoubleBuffer {
             fbw,
             psm,
             draw_index: 0,
+            flicker_filter: false,
+        }
+    }
+
+    #[inline]
+    pub const fn new_filtered(fbp0: u16, fbp1: u16, fbw: u8, psm: PixelStorageMode) -> Self {
+        Self {
+            flicker_filter: true,
+            ..Self::new(fbp0, fbp1, fbw, psm)
         }
     }
 
@@ -47,14 +57,19 @@ impl GsDoubleBuffer {
         self.draw_index ^= 1;
     }
 
-    /// Updates GS `DISPFB2` to display the newly completed back buffer and flips indices.
+    /// Updates GS `DISPFB2` (and `DISPFB1` when flicker-filtered) to display the newly completed back buffer.
     #[cfg(target_arch = "mips")]
     pub fn present_and_swap(&mut self) {
-        use ps2_hal::gs_priv::{encode_dispfb, GS_DISPFB2};
+        use ps2_hal::gs_priv::{encode_dispfb, GS_DISPFB1, GS_DISPFB2};
         use ps2_hal::mmio;
         let show_fbp = self.draw_fbp();
         unsafe {
-            mmio::write_u64(GS_DISPFB2, encode_dispfb(show_fbp, self.fbw, self.psm, 0, 0));
+            if self.flicker_filter {
+                mmio::write_u64(GS_DISPFB1, encode_dispfb(show_fbp, self.fbw, self.psm, 0, 0));
+                mmio::write_u64(GS_DISPFB2, encode_dispfb(show_fbp, self.fbw, self.psm, 0, 1));
+            } else {
+                mmio::write_u64(GS_DISPFB2, encode_dispfb(show_fbp, self.fbw, self.psm, 0, 0));
+            }
         }
         self.swap();
     }

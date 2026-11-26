@@ -12,7 +12,7 @@ use ps2_cli::cook_cmd::run_iso;
 use ps2_cli::doctor::{run_doctor, CheckItem};
 use ps2_cli::runner::run_in_emulator;
 use ps2_cli::scaffold::{scaffold_project, ProjectTemplate};
-use studio_core::project::StudioProject;
+use studio_core::project::{SceneSnapshot, StudioProject};
 
 use crate::nodegraph_panel::{show_nodegraph, NodeGraphState};
 use crate::panels::{
@@ -49,6 +49,7 @@ pub struct StudioApp {
     pcsx2_path_input: String,
     new_project_dir: String,
     new_project_tpl: ProjectTemplate,
+    inspector_undo_pending: Option<SceneSnapshot>,
 }
 
 impl StudioApp {
@@ -96,6 +97,7 @@ impl StudioApp {
             pcsx2_path_input: String::new(),
             new_project_dir: "target/my-ps2-game".into(),
             new_project_tpl: ProjectTemplate::Game3d,
+            inspector_undo_pending: None,
         }
     }
 
@@ -269,6 +271,7 @@ struct StudioTabViewer<'a> {
     logs: &'a mut Vec<String>,
     refresh_doctor: &'a mut bool,
     export_nodegraph: &'a mut bool,
+    inspector_undo_pending: &'a mut Option<SceneSnapshot>,
 }
 
 impl TabViewer for StudioTabViewer<'_> {
@@ -296,7 +299,13 @@ impl TabViewer for StudioTabViewer<'_> {
                 show_viewport(ui, self.viewport, self.project, self.selected_entity);
             }
             StudioTab::Inspector => {
-                show_inspector(ui, self.project, *self.selected_entity, *self.selected_light);
+                show_inspector(
+                    ui,
+                    self.project,
+                    *self.selected_entity,
+                    *self.selected_light,
+                    self.inspector_undo_pending,
+                );
             }
             StudioTab::AssetBrowser => {
                 show_asset_browser(ui, self.project, self.cook_ui, self.logs);
@@ -331,6 +340,33 @@ impl eframe::App for StudioApp {
         let mut refresh_doctor = false;
         let mut export_nodegraph = false;
 
+        egui::TopBottomPanel::bottom("studio_status_bar").show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                let status = self
+                    .logs
+                    .last()
+                    .map(String::as_str)
+                    .unwrap_or("Ready");
+                let color = if status.contains("ERR") {
+                    Color32::from_rgb(255, 115, 115)
+                } else if status.contains("PASS") || status.contains("OK") {
+                    Color32::from_rgb(115, 240, 165)
+                } else {
+                    Color32::from_rgb(175, 200, 235)
+                };
+                if self.build_busy {
+                    ui.spinner();
+                }
+                ui.label(RichText::new(status).monospace().size(11.5).color(color));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.weak(format!(
+                        "Ctrl+Z Undo | Ctrl+Y Redo | Drag Gizmo X/Y/Z | Entities: {}",
+                        self.project.scene.entities.len()
+                    ));
+                });
+            });
+        });
+
         egui::CentralPanel::default().show(ctx, |ui| {
             let mut viewer = StudioTabViewer {
                 workspace_root: &self.workspace_root,
@@ -345,6 +381,7 @@ impl eframe::App for StudioApp {
                 logs: &mut self.logs,
                 refresh_doctor: &mut refresh_doctor,
                 export_nodegraph: &mut export_nodegraph,
+                inspector_undo_pending: &mut self.inspector_undo_pending,
             };
             DockArea::new(&mut self.dock_state)
                 .style(Style::from_egui(ctx.style().as_ref()))

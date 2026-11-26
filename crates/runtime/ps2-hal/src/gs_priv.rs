@@ -23,10 +23,16 @@ pub const CSR_RESET: u64 = 1 << 9;
 /// `EN1=0, EN2=1, CRTMD=1, MMOD=0, AMOD=1, SLBG=0, ALP=0x80` (`0x8046`).
 pub const PMODE_RC2_DEFAULT: u64 = encode_pmode(false, true, 1, false, true, false, 0x80);
 
+/// Flicker-filtered dual-circuit `PMODE` matching `ps2sdk/ee/graph/src/graph_mode.c`
+/// (`graph_set_output(1, 1, 1, 0, 0, 0x70)`): blends Read Circuit 1 (`y`) with Read Circuit 2 (`y+1`).
+pub const PMODE_RC1_RC2_FILTERED: u64 = encode_pmode(true, true, 1, true, false, false, 0x70);
+
 /// NTSC 640x448 interlaced `FIELD` mode (`INT=1, FFMD=0, DPMS=0`):
 /// reads alternating even/odd lines from the full 448-line framebuffer at 1:1 vertical scale.
-/// (Setting `FFMD=1` reads consecutive lines 0..223 and stretches them 2x vertically.)
 pub const SMODE2_NTSC_448I_FIELD: u64 = encode_smode2(true, false, 0);
+
+/// DTV 480p progressive mode (`INT=0, FFMD=1, DPMS=0`): non-interlaced 60 Hz scanout.
+pub const SMODE2_PROGRESSIVE_480P: u64 = encode_smode2(false, true, 0);
 
 #[inline]
 pub const fn encode_pmode(
@@ -86,7 +92,7 @@ pub mod hw {
     use crate::syscall::{set_gs_crt, VideoMode};
 
     /// Resets the Graphics Synthesizer and initializes standard NTSC 640x448 32-bit video output
-    /// on Read Circuit 2 (`FBP = 0`, `FBW = 10` = 640px).
+    /// with hardware RC1+RC2 flicker filter (`graph_initialize` behavior in `ps2sdk`).
     pub fn init_ntsc_640x448() {
         unsafe {
             mmio::write_u64(GS_CSR, CSR_RESET);
@@ -98,13 +104,39 @@ pub mod hw {
         // INT=1 (interlaced), NTSC, FFMD=0 (FIELD mode: full 448 lines at 1:1 vertical scale)
         set_gs_crt(true, VideoMode::Ntsc, false);
         unsafe {
-            mmio::write_u64(GS_PMODE, PMODE_RC2_DEFAULT);
+            mmio::write_u64(GS_PMODE, PMODE_RC1_RC2_FILTERED);
             mmio::write_u64(GS_SMODE2, SMODE2_NTSC_448I_FIELD);
+            mmio::write_u64(
+                GS_DISPFB1,
+                encode_dispfb(0, 10, PixelStorageMode::Psmct32, 0, 0),
+            );
+            mmio::write_u64(
+                GS_DISPFB2,
+                encode_dispfb(0, 10, PixelStorageMode::Psmct32, 0, 1),
+            );
+            mmio::write_u64(GS_DISPLAY1, encode_display(652, 50, 3, 0, 2559, 447));
+            mmio::write_u64(GS_DISPLAY2, encode_display(652, 50, 3, 0, 2559, 446));
+            mmio::write_u64(GS_BGCOLOR, Rgba32::BLACK.to_gs_bgcolor());
+        }
+    }
+
+    /// Initializes progressive 640x448 60Hz video output (`DTV 480p`: zero interlacing / zero scanline flicker).
+    /// Mode timings match `ps2sdk/ee/graph/src/graph_mode.c` (`{ 232, 35, 1440, 480, 0x50 }`).
+    pub fn init_progressive_640x448() {
+        unsafe {
+            mmio::write_u64(GS_CSR, CSR_RESET);
+            core::arch::asm!(".word 0x0000040F", "nop", options(nostack));
+            mmio::write_u64(GS_IMR, 0xFF00);
+        }
+        set_gs_crt(false, VideoMode::Dtv480p, true);
+        unsafe {
+            mmio::write_u64(GS_PMODE, PMODE_RC2_DEFAULT);
+            mmio::write_u64(GS_SMODE2, SMODE2_PROGRESSIVE_480P);
             mmio::write_u64(
                 GS_DISPFB2,
                 encode_dispfb(0, 10, PixelStorageMode::Psmct32, 0, 0),
             );
-            mmio::write_u64(GS_DISPLAY2, encode_display(636, 50, 3, 0, 2559, 447));
+            mmio::write_u64(GS_DISPLAY2, encode_display(312, 51, 1, 0, 1279, 447));
             mmio::write_u64(GS_BGCOLOR, Rgba32::BLACK.to_gs_bgcolor());
         }
     }

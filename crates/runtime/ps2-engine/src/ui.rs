@@ -126,14 +126,8 @@ impl UiContext {
         color: Rgba32,
         text: &str,
     ) {
-        // Alpha-test discards transparent texels (`A == 0`) so text renders cleanly over any background
-        let alpha_cutout = GsTestConfig {
-            alpha_test_enable: true,
-            alpha_test_method: 4, // GREATER
-            alpha_ref: 0x01,
-            alpha_fail_method: 0, // KEEP
-            ..GsTestConfig::DEPTH_ALWAYS
-        };
+        // Alpha-test ATST=6 (GREATER) discards transparent texels (`A <= 0x01`) while keeping lit glyph pixels
+        let alpha_cutout = GsTestConfig::alpha_greater(0x01);
         let _ = pkt.push_ad(GsReg::Test1, alpha_cutout.encode());
         let _ = pkt.push_ad(GsReg::Tex0_1, font_tex0_bits);
         let _ = pkt.push_ad(GsReg::Clamp1, encode_clamp(ClampMode::Clamp, ClampMode::Clamp));

@@ -28,6 +28,13 @@ const CUBE_QUADS: [([usize; 4], [f32; 3]); 6] = [
     ([4, 5, 1, 0], [0.0, -1.0, 0.0]),
 ];
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GizmoAxis {
+    X,
+    Y,
+    Z,
+}
+
 pub struct ViewportState {
     pub yaw: f32,
     pub pitch: f32,
@@ -39,6 +46,7 @@ pub struct ViewportState {
     pub show_ntsc_safe_frame: bool,
     pub animate_preview: bool,
     pub anim_time: f32,
+    pub active_gizmo_axis: Option<GizmoAxis>,
 }
 
 impl Default for ViewportState {
@@ -54,6 +62,7 @@ impl Default for ViewportState {
             show_ntsc_safe_frame: true,
             animate_preview: true,
             anim_time: 0.0,
+            active_gizmo_axis: None,
         }
     }
 }
@@ -102,7 +111,7 @@ fn entity_model_matrix(ent: &EditorEntity, extra_spin_y: f32) -> Mat4 {
 pub fn show_viewport(
     ui: &mut egui::Ui,
     state: &mut ViewportState,
-    project: &StudioProject,
+    project: &mut StudioProject,
     selected_entity: &mut Option<usize>,
 ) {
     ui.horizontal_wrapped(|ui| {
@@ -129,7 +138,61 @@ pub fn show_viewport(
     let avail = ui.available_size().max(Vec2::new(200.0, 200.0));
     let (rect, response) = ui.allocate_exact_size(avail, Sense::click_and_drag());
 
-    if response.dragged_by(egui::PointerButton::Primary) {
+    let cam_pos = Vec4::point(
+        state.target[0] + state.distance * state.pitch.cos() * state.yaw.sin(),
+        state.target[1] + state.distance * state.pitch.sin(),
+        state.target[2] + state.distance * state.pitch.cos() * state.yaw.cos(),
+    );
+    let cam = Camera::new(
+        cam_pos,
+        Vec4::point(state.target[0], state.target[1], state.target[2]),
+        (rect.width() / rect.height().max(1.0)).max(0.2),
+    );
+    let vp = cam.view_projection();
+
+    // Interactive 3D XYZ gizmo drag on selected entity (takes priority over orbit when grabbing an axis tip)
+    let mut gizmo_consumed_drag = false;
+    if let Some(sel_idx) = *selected_entity {
+        if let Some(ent_pos) = project.scene.entities.get(sel_idx).map(|e| e.position) {
+            let handles = gizmo_screen_handles(&vp, rect, ent_pos);
+            if response.drag_started_by(egui::PointerButton::Primary) {
+                if let Some(pointer) = response.interact_pointer_pos() {
+                    for &(axis, _, tip) in &handles {
+                        if tip.distance(pointer) <= 18.0 {
+                            state.active_gizmo_axis = Some(axis);
+                            project.push_undo_snapshot();
+                            break;
+                        }
+                    }
+                }
+            }
+            if let Some(axis) = state.active_gizmo_axis {
+                if response.dragged_by(egui::PointerButton::Primary) {
+                    gizmo_consumed_drag = true;
+                    let delta = response.drag_delta();
+                    if let Some((_, o_px, tip_px)) = handles.iter().find(|&&(a, _, _)| a == axis) {
+                        let screen_dir = *tip_px - *o_px;
+                        let len_sq = screen_dir.length_sq().max(16.0);
+                        let world_units = (delta.x * screen_dir.x + delta.y * screen_dir.y) / len_sq * 1.4;
+                        if let Some(ent) = project.scene.entities.get_mut(sel_idx) {
+                            match axis {
+                                GizmoAxis::X => ent.position[0] += world_units,
+                                GizmoAxis::Y => ent.position[1] += world_units,
+                                GizmoAxis::Z => ent.position[2] += world_units,
+                            }
+                        }
+                    }
+                } else {
+                    state.active_gizmo_axis = None;
+                }
+            }
+        }
+    }
+    if response.drag_stopped() {
+        state.active_gizmo_axis = None;
+    }
+
+    if !gizmo_consumed_drag && response.dragged_by(egui::PointerButton::Primary) {
         let d = response.drag_delta();
         state.yaw -= d.x * 0.008;
         state.pitch = (state.pitch + d.y * 0.008).clamp(-1.35, 1.35);
@@ -151,18 +214,6 @@ pub fn show_viewport(
     let bg = project.scene.clear_color;
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 4.0, Color32::from_rgb(bg[0], bg[1], bg[2]));
-
-    let cam_pos = Vec4::point(
-        state.target[0] + state.distance * state.pitch.cos() * state.yaw.sin(),
-        state.target[1] + state.distance * state.pitch.sin(),
-        state.target[2] + state.distance * state.pitch.cos() * state.yaw.cos(),
-    );
-    let cam = Camera::new(
-        cam_pos,
-        Vec4::point(state.target[0], state.target[1], state.target[2]),
-        (rect.width() / rect.height().max(1.0)).max(0.2),
-    );
-    let vp = cam.view_projection();
 
     if state.show_grid {
         draw_floor_grid(&painter, &vp, rect);
@@ -293,7 +344,7 @@ pub fn show_viewport(
     // Draw 3D XYZ Transform Gizmo on selected entity
     if let Some(sel_idx) = *selected_entity {
         if let Some(ent) = project.scene.entities.get(sel_idx) {
-            draw_xyz_gizmo(&painter, &vp, rect, ent.position);
+            draw_xyz_gizmo(&painter, &vp, rect, ent.position, state.active_gizmo_axis);
         }
     }
 
@@ -342,27 +393,49 @@ fn draw_floor_grid(painter: &egui::Painter, vp: &Mat4, rect: Rect) {
     }
 }
 
-fn draw_xyz_gizmo(painter: &egui::Painter, vp: &Mat4, rect: Rect, origin: [f32; 3]) {
+fn gizmo_screen_handles(vp: &Mat4, rect: Rect, origin: [f32; 3]) -> Vec<(GizmoAxis, Pos2, Pos2)> {
     let o = Vec4::point(origin[0], origin[1], origin[2]);
     let Some((o_px, _)) = project_pt(vp, o, rect) else {
-        return;
+        return Vec::new();
     };
-    let axes = [
-        (Vec4::point(origin[0] + 1.4, origin[1], origin[2]), Color32::from_rgb(255, 80, 80), "X"),
-        (Vec4::point(origin[0], origin[1] + 1.4, origin[2]), Color32::from_rgb(80, 235, 110), "Y"),
-        (Vec4::point(origin[0], origin[1], origin[2] + 1.4), Color32::from_rgb(80, 165, 255), "Z"),
+    let ends = [
+        (GizmoAxis::X, Vec4::point(origin[0] + 1.4, origin[1], origin[2])),
+        (GizmoAxis::Y, Vec4::point(origin[0], origin[1] + 1.4, origin[2])),
+        (GizmoAxis::Z, Vec4::point(origin[0], origin[1], origin[2] + 1.4)),
     ];
-    for (end, color, label) in axes {
+    let mut out = Vec::with_capacity(3);
+    for (axis, end) in ends {
         if let Some((e_px, _)) = project_pt(vp, end, rect) {
-            painter.line_segment([o_px, e_px], Stroke::new(2.5_f32, color));
-            painter.circle_filled(e_px, 4.0, color);
-            painter.text(
-                e_px + Vec2::new(6.0, -6.0),
-                egui::Align2::LEFT_CENTER,
-                label,
-                egui::FontId::monospace(11.0),
-                color,
-            );
+            out.push((axis, o_px, e_px));
         }
+    }
+    out
+}
+
+fn draw_xyz_gizmo(
+    painter: &egui::Painter,
+    vp: &Mat4,
+    rect: Rect,
+    origin: [f32; 3],
+    active: Option<GizmoAxis>,
+) {
+    for (axis, o_px, e_px) in gizmo_screen_handles(vp, rect, origin) {
+        let (base_color, label) = match axis {
+            GizmoAxis::X => (Color32::from_rgb(255, 80, 80), "X"),
+            GizmoAxis::Y => (Color32::from_rgb(80, 235, 110), "Y"),
+            GizmoAxis::Z => (Color32::from_rgb(80, 165, 255), "Z"),
+        };
+        let is_active = active == Some(axis);
+        let width = if is_active { 4.0_f32 } else { 2.5_f32 };
+        let radius = if is_active { 6.5_f32 } else { 4.5_f32 };
+        painter.line_segment([o_px, e_px], Stroke::new(width, base_color));
+        painter.circle_filled(e_px, radius, base_color);
+        painter.text(
+            e_px + Vec2::new(7.0, -7.0),
+            egui::Align2::LEFT_CENTER,
+            label,
+            egui::FontId::monospace(11.0),
+            base_color,
+        );
     }
 }

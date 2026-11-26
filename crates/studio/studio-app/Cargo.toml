@@ -10,7 +10,7 @@ name = "rustedps2-studio"
 path = "src/main.rs"
 
 [dependencies]
-eframe = { version = "0.32", default-features = false, features = ["wgpu", "default_fonts", "wayland", "x11"] }
+eframe = { version = "0.32", features = ["wgpu"] }
 egui = "0.32"
 egui_dock = "0.17"
 egui-snarl = "0.8"

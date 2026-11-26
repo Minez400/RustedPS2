@@ -3,12 +3,12 @@ use ps2_hal::arena::BumpArena;
 use ps2_hal::dmac::{DmaTag, DmaTagId};
 use ps2_hal::gif::{GifMode, GifPacket, GifTag, GIF_REG_AD};
 use ps2_hal::gs_priv::{
-    encode_dispfb, encode_display, encode_pmode, encode_smode2, PMODE_RC2_DEFAULT,
-    SMODE2_NTSC_448I_FIELD,
+    encode_dispfb, encode_display, encode_pmode, encode_smode2, PMODE_RC1_RC2_FILTERED,
+    PMODE_RC2_DEFAULT, SMODE2_NTSC_448I_FIELD, SMODE2_PROGRESSIVE_480P,
 };
 use ps2_hal::gs_regs::{
-    coord_to_gs_fixed4, encode_frame, encode_scissor, encode_xyoffset, encode_xyz2, GsPrimConfig,
-    GsPrimType, GsReg, GsTestConfig,
+    coord_to_gs_fixed4, encode_frame, encode_scissor, encode_xyoffset, encode_xyz2,
+    AlphaTestMethod, GsPrimConfig, GsPrimType, GsReg, GsTestConfig,
 };
 
 #[test]
@@ -52,14 +52,15 @@ fn gif_tag_and_packet_builder_encode_ad_pairs_safely() {
 
 #[test]
 fn gs_privileged_and_general_registers_match_ps2tek_bitfields() {
-    // PMODE: ps2sdk graph_enable_output() default (EN1=0, EN2=1, CRTMD=1, MMOD=0, AMOD=1, SLBG=0, ALP=0x80)
+    // PMODE & SMODE2: verify RC2 default, RC1+RC2 flicker filter, 448i FIELD, and 480p progressive
     assert_eq!(PMODE_RC2_DEFAULT, 0x8046);
+    assert_eq!(PMODE_RC1_RC2_FILTERED, 0x7027);
     assert_eq!(
         encode_pmode(false, true, 1, true, false, false, 0x80),
         (1 << 1) | (1 << 2) | (1 << 5) | (0x80 << 8)
     );
-    // SMODE2: NTSC 448i FIELD mode (INT=1, FFMD=0 -> full 448 lines 1:1) and FRAME mode (INT=1, FFMD=1)
     assert_eq!(SMODE2_NTSC_448I_FIELD, 0b01);
+    assert_eq!(SMODE2_PROGRESSIVE_480P, 0b10);
     assert_eq!(encode_smode2(true, true, 0), 0b11);
     // DISPFB2: FBP=0, FBW=10 (640/64), PSM=PSMCT32(0), DBX=0, DBY=0
     assert_eq!(encode_dispfb(0, 10, PixelStorageMode::Psmct32, 0, 0), 10 << 9);
@@ -97,8 +98,12 @@ fn gs_privileged_and_general_registers_match_ps2tek_bitfields() {
         0x8000u64 | (0x7000u64 << 16) | (0x0012_3456u64 << 32)
     );
 
-    // TEST_1: ZTE=1 (bit 16), ZTST=ALWAYS(1) (bits 17..18)
+    // TEST_1: ZTE=1 (bit 16), ZTST=ALWAYS(1) (bits 17..18), and Alpha GREATER (ATST=6)
     assert_eq!(GsTestConfig::DEPTH_ALWAYS.encode(), (1 << 16) | (1 << 17));
+    assert_eq!(AlphaTestMethod::Greater as u8, 6);
+    let cutout = GsTestConfig::alpha_greater(0x01);
+    assert_eq!(cutout.alpha_test_method, 6);
+    assert_eq!(cutout.encode() & 0xF, 1 | (6 << 1));
 }
 
 #[test]

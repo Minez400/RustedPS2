@@ -45,7 +45,7 @@ static mut CUBE_SWIZZLED: Align16<[u8; CUBE_TEX_SIZE * CUBE_TEX_SIZE]> =
     Align16::new([0u8; CUBE_TEX_SIZE * CUBE_TEX_SIZE]);
 static mut CUBE_CLUT: Align16<[u32; 256]> = Align16::new([0u32; 256]);
 static mut DMA_UPLOAD_BUF: Align16<[Qword; 64]> = Align16::new([Qword::ZERO; 64]);
-static mut FRAME_PKT: GifPacket<768> = GifPacket::new();
+static mut FRAME_PKT: GifPacket<1024> = GifPacket::new();
 
 struct ScreenVert {
     x: u16,
@@ -103,7 +103,7 @@ struct RenderEnv {
 }
 
 fn render_frame(
-    pkt: &mut GifPacket<768>,
+    pkt: &mut GifPacket<1024>,
     world: &World<16>,
     cam: &Camera,
     ui: &UiContext,
@@ -343,7 +343,8 @@ pub extern "C" fn ps2_main() -> ! {
         use ps2_hal::mmio::to_dma_phys_addr;
         use ps2_hal::timer::{self, TimerClock};
 
-        ps2_hal::gs_priv::hw::init_ntsc_640x448();
+        // DTV 480p (0x50) Progressive: 60Hz crisp non-interlaced pixels for 3D + bitmap HUD
+        ps2_hal::gs_priv::hw::init_progressive_640x448();
         ps2_hal::dmac::hw::enable_dmac();
         timer::hw::start_timer0(TimerClock::BusClkDiv256);
 

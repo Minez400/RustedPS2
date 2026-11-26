@@ -6,7 +6,7 @@ use eframe::egui::{self, Color32, RichText};
 use ps2_cli::cook_cmd::{run_cook_audio, run_cook_mesh, run_cook_tex};
 use ps2_cli::doctor::CheckItem;
 use ps2_formats::PixelStorageMode;
-use studio_core::project::{StudioProject, VramTextureEntry};
+use studio_core::project::{SceneSnapshot, StudioProject, VramTextureEntry};
 
 pub struct AssetCookerUiState {
     pub input_path: String,
@@ -77,6 +77,33 @@ pub fn show_hierarchy(
 }
 
 pub fn show_inspector(
+    ui: &mut egui::Ui,
+    project: &mut StudioProject,
+    selected_entity: Option<usize>,
+    selected_light: Option<usize>,
+    inspector_snapshot: &mut Option<SceneSnapshot>,
+) {
+    let before = project.scene.clone();
+    let pointer_down = ui.ctx().input(|i| i.pointer.any_down());
+    show_inspector_body(ui, project, selected_entity, selected_light);
+
+    // Record clean Undo snapshot at the start of any drag/edit instead of flooding history every frame
+    if project.scene != before && inspector_snapshot.is_none() {
+        *inspector_snapshot = Some(before);
+    }
+    if !pointer_down {
+        if let Some(prev) = inspector_snapshot.take() {
+            if prev != project.scene {
+                let latest = project.scene.clone();
+                project.scene = prev;
+                project.push_undo_snapshot();
+                project.scene = latest;
+            }
+        }
+    }
+}
+
+fn show_inspector_body(
     ui: &mut egui::Ui,
     project: &mut StudioProject,
     selected_entity: Option<usize>,
