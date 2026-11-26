@@ -189,6 +189,31 @@ impl Ps2TexHeader {
         }
     }
 
+    /// Encodes original non-power-of-two `(content_width, content_height)` (each `<= 1024`)
+    /// inside `reserved[0..3]` while maintaining the exact 16-byte header alignment.
+    #[inline]
+    pub fn set_content_dimensions(&mut self, content_w: u16, content_h: u16) {
+        let cw = (content_w.min(1024) as u32) & 0x7FF;
+        let ch = (content_h.min(1024) as u32) & 0x7FF;
+        let packed = cw | (ch << 11) | (1 << 22);
+        let bytes = packed.to_le_bytes();
+        self.reserved = [bytes[0], bytes[1], bytes[2]];
+    }
+
+    /// Returns logical `(content_width, content_height)` for NPOT images, falling back to `(width, height)`.
+    #[inline]
+    pub const fn content_dimensions(&self) -> (u16, u16) {
+        let packed = (self.reserved[0] as u32)
+            | ((self.reserved[1] as u32) << 8)
+            | ((self.reserved[2] as u32) << 16);
+        if (packed & (1 << 22)) == 0 {
+            return (self.width, self.height);
+        }
+        let cw = (packed & 0x7FF) as u16;
+        let ch = ((packed >> 11) & 0x7FF) as u16;
+        (cw, ch)
+    }
+
     pub fn to_le_bytes(self) -> [u8; Self::SIZE] {
         let mut out = [0u8; Self::SIZE];
         out[0..4].copy_from_slice(&self.magic);

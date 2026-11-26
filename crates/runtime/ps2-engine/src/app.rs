@@ -23,7 +23,9 @@ use crate::fmt_stack::{format_stack, StackWriter};
 use crate::font::{bake_swizzled_font_atlas, FONT_ATLAS_H, FONT_ATLAS_W};
 use crate::overlay::{draw_debug_overlay, OverlayFrameInfo, MAX_DEBUG_LINES};
 use crate::scene::{SceneId, SceneManager};
+use crate::sprite::{emit_nine_slice, emit_sprite_quad, NineSliceRect, SpriteParams};
 use crate::telemetry::MemoryStats;
+use crate::texture::{TextureCache, TextureError, TextureHandle, TextureInfo};
 use crate::ui::UiContext;
 use crate::world_renderer::{
     emit_frame_begin, generate_default_cube_tile, render_world_3d, FrameTargetDesc,
@@ -161,6 +163,7 @@ pub struct Ps2App {
     staging: BuiltinStaging,
     font_tex0: u64,
     default_cube_tex0: u64,
+    textures: TextureCache<32>,
     debug_lines: [StackWriter<96>; MAX_DEBUG_LINES],
     debug_line_count: usize,
     overlay_started: bool,
@@ -232,6 +235,7 @@ impl Ps2App {
             staging: BuiltinStaging::new(),
             font_tex0: 0,
             default_cube_tex0: 0,
+            textures: TextureCache::new(),
             debug_lines: [StackWriter::new(); 6],
             debug_line_count: 0,
             overlay_started: false,
@@ -298,6 +302,11 @@ impl Ps2App {
         .encode();
 
         self.vram.pin_current_watermark();
+        self.textures.set_fallback(
+            self.default_cube_tex0,
+            DEFAULT_CUBE_TEX_SIZE as u16,
+            DEFAULT_CUBE_TEX_SIZE as u16,
+        );
 
         bake_swizzled_font_atlas(
             self.staging.font_swizzled.get_mut(),
@@ -451,6 +460,7 @@ impl Ps2App {
         self.camera.aspect = (w as f32) / (h.max(1) as f32);
 
         if layout.textures_invalidated {
+            self.textures.clear_all();
             self.upload_builtin_system_textures();
         }
 
@@ -556,6 +566,68 @@ impl Ps2App {
             self.ui.begin_overlay(&mut self.pkt);
             self.overlay_started = true;
         }
+    }
+
+    pub fn load_texture_bytes(&mut self, name: &str, ps2tex_bytes: &[u8]) -> Result<TextureHandle, TextureError> {
+        self.textures.load_ps2tex_bytes(
+            name,
+            ps2tex_bytes,
+            false,
+            &mut self.vram,
+            &mut self.staging.cube_clut,
+        )
+    }
+
+    pub fn load_texture_pinned(&mut self, name: &str, ps2tex_bytes: &[u8]) -> Result<TextureHandle, TextureError> {
+        self.textures.load_ps2tex_bytes(
+            name,
+            ps2tex_bytes,
+            true,
+            &mut self.vram,
+            &mut self.staging.cube_clut,
+        )
+    }
+
+    #[inline]
+    pub fn texture_info(&self, handle: TextureHandle) -> Option<&TextureInfo> {
+        self.textures.get(handle)
+    }
+
+    pub fn draw_sprite(&mut self, handle: TextureHandle, x: f32, y: f32) {
+        self.draw_sprite_ex(handle, SpriteParams::at(x, y));
+    }
+
+    pub fn draw_sprite_ex(&mut self, handle: TextureHandle, params: SpriteParams) {
+        self.ensure_overlay();
+        let info = self.textures.resolve_or_fallback(handle);
+        emit_sprite_quad(&mut self.pkt, &self.ui, &info, params);
+    }
+
+    pub fn draw_nine_slice(
+        &mut self,
+        handle: TextureHandle,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        border: f32,
+    ) {
+        Self::flush_gif_if_needed(&mut self.pkt);
+        self.overlay_started = true;
+        let info = self.textures.resolve_or_fallback(handle);
+        emit_nine_slice(
+            &mut self.pkt,
+            &self.ui,
+            &info,
+            NineSliceRect {
+                x,
+                y,
+                w,
+                h,
+                border,
+                tint: Rgba32::WHITE,
+            },
+        );
     }
 
     pub fn text(&mut self, x: f32, y: f32, color: Rgba32, msg: &str) {

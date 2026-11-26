@@ -13,5 +13,8 @@ ps2-vu = { path = "../ps2-vu" }
 ps2-gs = { path = "../ps2-gs" }
 ps2-io = { path = "../ps2-io" }
 
+[dev-dependencies]
+ps2-cooker = { path = "../../tools/ps2-cooker" }
+
 [lints]
 workspace = true

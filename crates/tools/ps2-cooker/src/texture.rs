@@ -14,6 +14,12 @@ pub struct TextureCookOptions {
     pub swizzle: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextureTargetFormat {
+    Fixed(PixelStorageMode),
+    Auto,
+}
+
 impl Default for TextureCookOptions {
     fn default() -> Self {
         Self {
@@ -257,7 +263,88 @@ pub fn cook_rgba_to_ps2tex(
     }
 }
 
-/// Loads an image file (`PNG`, `BMP`, `TGA`, `JPEG`) and cooks it into a `.ps2tex` structure.
+/// Selects the most VRAM-efficient GS pixel format for an RGBA8 image (`Psmt4` <= 16 unique
+/// colors, `Psmt8` <= 256 or standard sprites, `Psmct32` only when requested explicitly).
+pub fn quantize_auto_format(rgba: &[u8]) -> PixelStorageMode {
+    let mut seen: Vec<[u8; 4]> = Vec::with_capacity(17);
+    for px in rgba.as_chunks::<4>().0 {
+        let q = [px[0], px[1], px[2], px[3]];
+        if !seen.contains(&q) {
+            seen.push(q);
+            if seen.len() > 16 {
+                return PixelStorageMode::Psmt8;
+            }
+        }
+    }
+    PixelStorageMode::Psmt4
+}
+
+/// Cooks any `1..=1024` RGBA8 image (including non-power-of-two dimensions) into a padded
+/// power-of-two `.ps2tex`, recording exact `(content_w, content_h)` inside `Ps2TexHeader`.
+pub fn cook_rgba_to_ps2tex_npot(
+    rgba: &[u8],
+    width: u16,
+    height: u16,
+    opts: TextureCookOptions,
+    format: TextureTargetFormat,
+) -> Result<CookedTexture, String> {
+    if width == 0 || height == 0 || width > 1024 || height > 1024 {
+        return Err(format!(
+            "PS2 texture dimensions must be in 1..=1024, got {width}x{height}"
+        ));
+    }
+    let expected = (width as usize) * (height as usize) * 4;
+    if rgba.len() != expected {
+        return Err(format!(
+            "expected {expected} RGBA bytes for {width}x{height}, got {}",
+            rgba.len()
+        ));
+    }
+
+    let padded_w = width.next_power_of_two().clamp(16, 1024);
+    let padded_h = height.next_power_of_two().clamp(16, 1024);
+    let target_psm = match format {
+        TextureTargetFormat::Fixed(psm) => psm,
+        TextureTargetFormat::Auto => quantize_auto_format(rgba),
+    };
+
+    let mut cooked = if padded_w == width && padded_h == height {
+        cook_rgba_to_ps2tex(
+            rgba,
+            width,
+            height,
+            TextureCookOptions {
+                target_psm,
+                swizzle: opts.swizzle && target_psm == PixelStorageMode::Psmt8,
+            },
+        )?
+    } else {
+        let mut padded = vec![0u8; (padded_w as usize) * (padded_h as usize) * 4];
+        let src_stride = (width as usize) * 4;
+        let dst_stride = (padded_w as usize) * 4;
+        for row in 0..(height as usize) {
+            let s0 = row * src_stride;
+            let d0 = row * dst_stride;
+            padded[d0..d0 + src_stride].copy_from_slice(&rgba[s0..s0 + src_stride]);
+        }
+        cook_rgba_to_ps2tex(
+            &padded,
+            padded_w,
+            padded_h,
+            TextureCookOptions {
+                target_psm,
+                swizzle: opts.swizzle && target_psm == PixelStorageMode::Psmt8,
+            },
+        )?
+    };
+
+    if padded_w != width || padded_h != height {
+        cooked.header.set_content_dimensions(width, height);
+    }
+    Ok(cooked)
+}
+
+/// Loads an image file (`PNG`, `BMP`, `TGA`, `JPEG`) — including NPOT dimensions — and cooks it to `.ps2tex`.
 pub fn cook_image_file_to_ps2tex(
     path: &Path,
     opts: TextureCookOptions,
@@ -268,7 +355,7 @@ pub fn cook_image_file_to_ps2tex(
     let (w, h) = img.dimensions();
     let w16 = u16::try_from(w).map_err(|_| format!("texture width {w} exceeds u16"))?;
     let h16 = u16::try_from(h).map_err(|_| format!("texture height {h} exceeds u16"))?;
-    cook_rgba_to_ps2tex(img.as_raw(), w16, h16, opts)
+    cook_rgba_to_ps2tex_npot(img.as_raw(), w16, h16, opts, TextureTargetFormat::Fixed(opts.target_psm))
 }
 
 /// Parses a serialized `.ps2tex` binary back into its structured header, CLUT, and pixel payload.

@@ -3,7 +3,9 @@
 use ps2_engine::app::{EngineError, ResolutionReport};
 use ps2_engine::ecs::EntityId;
 use ps2_engine::scene::SceneId;
+use ps2_engine::sprite::SpriteParams;
 use ps2_engine::telemetry::MemoryStats;
+use ps2_engine::texture::TextureHandle;
 use ps2_formats::Rgba32;
 use ps2_hal::gs_priv::Resolution;
 use ps2_hal::timer::FpsSnapshot;
@@ -304,4 +306,21 @@ pub fn load_scene(name: &str) {
 #[inline]
 pub fn show_debug() {
     rt::with_app(|app| app.debug_overlay());
+}
+
+// --- 2D Images & Sprites ---
+
+#[inline]
+pub fn draw_image(tex: TextureHandle, x: f32, y: f32) {
+    rt::with_app(|app| app.draw_sprite(tex, x, y));
+}
+
+#[inline]
+pub fn draw_sprite_ex(tex: TextureHandle, params: SpriteParams) {
+    rt::with_app(|app| app.draw_sprite_ex(tex, params));
+}
+
+#[inline]
+pub fn draw_nine_slice(tex: TextureHandle, x: f32, y: f32, w: f32, h: f32, border: f32) {
+    rt::with_app(|app| app.draw_nine_slice(tex, x, y, w, h, border));
 }

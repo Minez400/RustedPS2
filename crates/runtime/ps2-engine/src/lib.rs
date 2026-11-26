@@ -9,6 +9,8 @@ pub mod font;
 pub mod light;
 pub mod overlay;
 pub mod scene;
+pub mod sprite;
 pub mod telemetry;
+pub mod texture;
 pub mod ui;
 pub mod world_renderer;
