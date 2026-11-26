@@ -6,6 +6,7 @@ use eframe::egui::{self, Color32, Rect, RichText, Sense, Vec2};
 use ps2_debug_bridge::pine::{EmuStatus, PineClient, PINE_DEFAULT_PORT};
 use studio_core::memory_budget::{compute_hardware_summary, scan_project_build_sizes};
 use studio_core::project::StudioProject;
+use studio_core::settings::EeRamProfile;
 use studio_core::vram_model::VramSegmentKind;
 
 pub struct PineUiState {
@@ -90,15 +91,27 @@ pub fn show_memory_and_iso(
         {
             project.settings.fb_16bit = project.framebuffer_16bit;
         }
+        egui::ComboBox::from_id_salt("mem_ee_profile")
+            .selected_text(format!("{} MB EE", project.settings.ee_ram_profile.total_mb()))
+            .show_ui(ui, |ui| {
+                for prof in EeRamProfile::ALL {
+                    ui.selectable_value(
+                        &mut project.settings.ee_ram_profile,
+                        prof,
+                        prof.label(),
+                    );
+                }
+            });
     });
 
     let (_, elf_b, spu2_b, rpak_b) = pine.cached_disk_sizes.clone().unwrap_or_default();
     let summary = compute_hardware_summary(project, elf_b, spu2_b, rpak_b);
 
     let ee_used = summary.ee.total_bytes.saturating_sub(summary.ee.free_bytes);
+    let ee_mb = summary.ee.total_bytes / (1024 * 1024);
     draw_budget_bar(
         ui,
-        "32 MB EE RAM:",
+        &format!("{ee_mb} MB EE RAM:"),
         ee_used,
         summary.ee.total_bytes,
         Color32::from_rgb(70, 175, 245),

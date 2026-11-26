@@ -1,10 +1,9 @@
 //! Project-wide PS2 hardware configuration panel (Resolution, 16-bit FB+Z, Title ID, Collision Layers).
 
-use std::fs;
-
 use eframe::egui::{self, Color32, RichText};
 use studio_core::project::StudioProject;
-use studio_core::settings::Resolution;
+use studio_core::project_io::save_project_to_disk;
+use studio_core::settings::{EeRamProfile, Resolution};
 
 const ALL_RESOLUTIONS: [Resolution; 5] = [
     Resolution::Ntsc320x224,
@@ -65,6 +64,20 @@ pub fn show_project_settings(
                     }
                 });
             ui.end_row();
+
+            ui.label("EE RDRAM Profile:");
+            egui::ComboBox::from_id_salt("settings_ee_ram_profile")
+                .selected_text(project.settings.ee_ram_profile.label())
+                .show_ui(ui, |ui| {
+                    for profile in EeRamProfile::ALL {
+                        ui.selectable_value(
+                            &mut project.settings.ee_ram_profile,
+                            profile,
+                            profile.label(),
+                        );
+                    }
+                });
+            ui.end_row();
         });
 
     if ui
@@ -100,23 +113,10 @@ pub fn show_project_settings(
     });
 
     ui.separator();
-    if ui.button("Write rps2.toml").clicked() {
-        if let Some(root) = project.manifest_path.parent() {
-            let vmode = if project.video_mode_pal { "pal" } else { "ntsc" };
-            let (w, h) = project.settings.default_resolution.dimensions();
-            let toml = format!(
-                "[project]\nname = \"{}\"\nvideo_mode = \"{vmode}\"\ntitle_id = \"{}\"\ninitial_scene = \"{}\"\nresolution = \"{w}x{h}\"\nfb_16bit = {}\nflicker_filter = {}\n",
-                project.name,
-                project.settings.title_id,
-                project.settings.initial_scene,
-                project.settings.fb_16bit,
-                project.settings.flicker_filter,
-            );
-            let out = root.join("rps2.toml");
-            match fs::write(&out, toml) {
-                Ok(()) => logs.push(format!("[OK] Saved {}", out.display())),
-                Err(e) => logs.push(format!("[ERR] Failed writing {}: {e}", out.display())),
-            }
+    if ui.button("Save rps2.toml & Scenes").clicked() {
+        match save_project_to_disk(project) {
+            Ok(files) => logs.push(format!("[OK] Saved {} project file(s) to disk", files.len())),
+            Err(e) => logs.push(format!("[ERR] Failed saving project: {e}")),
         }
     }
 }

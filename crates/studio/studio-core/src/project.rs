@@ -2,9 +2,9 @@
 
 use std::path::PathBuf;
 
-use ps2_formats::scene::encode_entity_flags;
+use ps2_formats::scene::{decode_entity_flags, encode_entity_flags};
 use ps2_formats::{
-    fnv1a_64, PixelStorageMode, Ps2SceneEntity, Ps2SceneHeader, Ps2SceneLight, Rgba32,
+    fnv1a_64, FormatError, PixelStorageMode, Ps2SceneEntity, Ps2SceneHeader, Ps2SceneLight, Rgba32,
 };
 
 use crate::settings::{NamedScene, ProjectSettings, ScriptParam};
@@ -349,31 +349,66 @@ impl StudioProject {
         }
     }
 
+    pub fn remove_light(&mut self, index: usize) -> bool {
+        if index < self.scene.lights.len() {
+            self.push_undo_snapshot();
+            self.scene.lights.remove(index);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn sync_active_scene(&mut self) {
+        if let Some(slot) = self.scenes.get_mut(self.active_scene_index) {
+            slot.snapshot = self.scene.clone();
+        }
+        self.recompute_next_entity_id();
+    }
+
+    pub fn recompute_next_entity_id(&mut self) {
+        let mut max_id = 0u32;
+        for e in &self.scene.entities {
+            max_id = max_id.max(e.id);
+        }
+        for s in &self.scenes {
+            for e in &s.snapshot.entities {
+                max_id = max_id.max(e.id);
+            }
+        }
+        self.next_entity_id = max_id + 1;
+    }
+
     /// Exports the live Studio scene into the exact `#![no_std]` binary `.ps2scene` format
     /// consumed directly by `ps2_engine::ecs::World::load_scene_bytes` on the PlayStation 2!
     pub fn export_ps2scene_bytes(&self) -> Vec<u8> {
+        Self::encode_snapshot_bytes(&self.scene)
+    }
+
+    /// Encodes an arbitrary `SceneSnapshot` into binary `.ps2scene` format.
+    pub fn encode_snapshot_bytes(snapshot: &SceneSnapshot) -> Vec<u8> {
         let enabled_lights: Vec<&EditorLight> =
-            self.scene.lights.iter().filter(|l| l.enabled).take(3).collect();
+            snapshot.lights.iter().filter(|l| l.enabled).take(3).collect();
         let header = Ps2SceneHeader::new(
-            self.scene.entities.len() as u16,
+            snapshot.entities.len() as u16,
             enabled_lights.len() as u16,
             Rgba32::new(
-                self.scene.clear_color[0],
-                self.scene.clear_color[1],
-                self.scene.clear_color[2],
+                snapshot.clear_color[0],
+                snapshot.clear_color[1],
+                snapshot.clear_color[2],
                 0x80,
             ),
-            self.scene.ambient_rgb,
+            snapshot.ambient_rgb,
         );
 
         let mut out = Vec::with_capacity(
             Ps2SceneHeader::SIZE
-                + self.scene.entities.len() * Ps2SceneEntity::SIZE
+                + snapshot.entities.len() * Ps2SceneEntity::SIZE
                 + enabled_lights.len() * Ps2SceneLight::SIZE,
         );
         out.extend_from_slice(&header.to_le_bytes());
 
-        for ent in &self.scene.entities {
+        for ent in &snapshot.entities {
             let rec = Ps2SceneEntity {
                 id: ent.id,
                 flags: encode_entity_flags(ent.visible, ent.layer),
@@ -401,4 +436,61 @@ impl StudioProject {
         }
         out
     }
+}
+
+/// Decodes a binary `.ps2scene` buffer back into an editable Studio `SceneSnapshot`.
+pub fn decode_ps2scene_bytes(bytes: &[u8]) -> Result<SceneSnapshot, FormatError> {
+    let header = Ps2SceneHeader::from_le_bytes(bytes)?;
+    let mut offset = Ps2SceneHeader::SIZE;
+
+    let mut entities = Vec::with_capacity(header.entity_count as usize);
+    for _ in 0..header.entity_count {
+        let rec = Ps2SceneEntity::from_le_bytes(&bytes[offset..])?;
+        offset += Ps2SceneEntity::SIZE;
+        let (visible, layer) = decode_entity_flags(rec.flags);
+        entities.push(EditorEntity {
+            id: rec.id,
+            name: format!("Entity_{}", rec.id),
+            mesh_asset: "cube.ps2mesh".into(),
+            texture_asset: "tech_tile.ps2tex".into(),
+            position: rec.position,
+            rotation_deg: [
+                rec.rot_x.to_degrees(),
+                rec.rot_y.to_degrees(),
+                rec.rot_z.to_degrees(),
+            ],
+            scale: rec.scale_uniform,
+            bounding_radius: rec.bounding_radius,
+            tint: [rec.tint.r, rec.tint.g, rec.tint.b],
+            visible,
+            layer,
+            collision_mask: 0xFF,
+            script_asset: None,
+            script_params: Vec::new(),
+        });
+    }
+
+    let mut lights = Vec::with_capacity(header.light_count as usize);
+    for i in 0..header.light_count {
+        let rec = Ps2SceneLight::from_le_bytes(&bytes[offset..])?;
+        offset += Ps2SceneLight::SIZE;
+        lights.push(EditorLight {
+            name: format!("Dir_Light_{}", i + 1),
+            direction: rec.direction,
+            intensity: rec.intensity,
+            color: [rec.color.r, rec.color.g, rec.color.b],
+            enabled: true,
+        });
+    }
+
+    Ok(SceneSnapshot {
+        entities,
+        lights,
+        clear_color: [
+            header.clear_color.r,
+            header.clear_color.g,
+            header.clear_color.b,
+        ],
+        ambient_rgb: header.ambient_rgb,
+    })
 }

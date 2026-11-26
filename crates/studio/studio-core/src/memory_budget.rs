@@ -5,7 +5,7 @@ use std::fs;
 use std::path::Path;
 
 use ps2_formats::{RpakHeader, DVD_SECTOR_BYTES};
-use ps2_hal::mem::{EE_MAIN_RAM_BYTES, EE_USER_RAM_BASE};
+use ps2_hal::mem::EE_USER_RAM_BASE;
 use ps2_io::spu2::SPU2_RAM_TOTAL_BYTES;
 
 use crate::project::StudioProject;
@@ -64,17 +64,18 @@ pub fn compute_hardware_summary(
         &project.vram_textures,
     );
 
+    let ee_total = project.settings.ee_ram_profile.total_bytes();
     let bios_reserved_bytes = EE_USER_RAM_BASE;
     let stack_bytes = EE_DEFAULT_STACK_BYTES;
     let used_ee = bios_reserved_bytes
         .saturating_add(elf_bytes)
         .saturating_add(stack_bytes);
     let ee = EeRamBudget {
-        total_bytes: EE_MAIN_RAM_BYTES,
+        total_bytes: ee_total,
         bios_reserved_bytes,
         elf_estimated_bytes: elf_bytes,
         stack_bytes,
-        free_bytes: EE_MAIN_RAM_BYTES.saturating_sub(used_ee),
+        free_bytes: ee_total.saturating_sub(used_ee),
     };
 
     let spu2_total = SPU2_RAM_TOTAL_BYTES as usize;
