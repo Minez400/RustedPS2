@@ -1,0 +1,12 @@
+[package]
+name = "ps2-macros"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Zero-dependency proc-macros (#[ps2::main], #[ps2::script]) for RustedPS2"
+
+[lib]
+proc-macro = true
+
+[lints]
+workspace = true

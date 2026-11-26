@@ -27,3 +27,19 @@ pub fn without_interrupts<R>(f: impl FnOnce() -> R) -> R {
 
     result
 }
+
+/// Halts the current thread safely forever (using R5900 `nop`-padded spin on MIPS).
+#[inline(never)]
+pub fn halt_forever() -> ! {
+    loop {
+        #[cfg(target_arch = "mips")]
+        unsafe {
+            core::arch::asm!(
+                "nop", "nop", "nop", "nop", "nop", "nop",
+                options(nomem, nostack)
+            );
+        }
+        #[cfg(not(target_arch = "mips"))]
+        core::hint::spin_loop();
+    }
+}

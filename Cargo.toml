@@ -8,6 +8,8 @@ members = [
     "crates/runtime/ps2-gs",
     "crates/runtime/ps2-io",
     "crates/runtime/ps2-engine",
+    "crates/runtime/ps2-macros",
+    "crates/runtime/ps2",
     "crates/tools/ps2-elf-check",
     "crates/tools/ps2-cooker",
     "crates/tools/ps2-debug-bridge",
