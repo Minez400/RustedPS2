@@ -181,19 +181,20 @@ impl Ps2App {
 
     #[inline]
     pub fn pad(&self, port: usize) -> &PadState {
-        if port == 0 {
-            &self.pad0
-        } else {
-            &self.pad1
+        static DISCONNECTED_PAD: PadState = PadState::new();
+        match port {
+            0 => &self.pad0,
+            1 => &self.pad1,
+            _ => &DISCONNECTED_PAD,
         }
     }
 
     #[inline]
     pub fn set_pad_state(&mut self, port: usize, state: PadState) {
-        if port == 0 {
-            self.pad0 = state;
-        } else {
-            self.pad1 = state;
+        match port {
+            0 => self.pad0 = state,
+            1 => self.pad1 = state,
+            _ => {}
         }
     }
 
@@ -259,6 +260,32 @@ impl Ps2App {
             self.db.display_fbp(),
             self.db.fbw(),
             self.db.psm(),
+        );
+
+        // Discard any stale GIF commands or deferred overlay/layer state bound to the old mode
+        // and seed the current frame target immediately if called mid-frame.
+        self.pkt.clear();
+        self.layers.clear();
+        self.overlay_started = false;
+        self.debug_line_count = 0;
+        #[cfg(target_arch = "mips")]
+        let now_ticks = ps2_hal::timer::hw::read_timer0();
+        #[cfg(not(target_arch = "mips"))]
+        let now_ticks = 0u16;
+        self.fps.reset(now_ticks);
+        emit_frame_begin(
+            &mut self.pkt,
+            &self.ui,
+            FrameTargetDesc {
+                draw_fbp: self.db.draw_fbp(),
+                fbw: self.db.fbw(),
+                fb_psm: self.db.psm(),
+                zbp: self.zbp,
+                zb_psm: self.depth.zb_psm(),
+                width: w,
+                height: h,
+                clear_color: self.world.clear_color,
+            },
         );
 
         Ok(ResolutionReport {

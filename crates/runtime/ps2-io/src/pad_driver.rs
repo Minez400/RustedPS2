@@ -199,7 +199,7 @@ impl OpenSlot {
 
 #[inline]
 pub const fn select_latest_frame_index(frame0: u32, frame1: u32) -> usize {
-    if frame0 < frame1 {
+    if (frame1.wrapping_sub(frame0) as i32) > 0 {
         1
     } else {
         0
@@ -456,10 +456,10 @@ mod mips_hw {
     }
 
     fn load_pad_irx_modules() {
-        let loaded_new = sif_load_module("rom0:XSIO2MAN", "")
-            .and_then(|_| sif_load_module("rom0:XPADMAN", ""))
-            .is_ok();
-        if !loaded_new {
+        // Never load SIO2MAN after XSIO2MAN — mixing versions stalls the IOP SIO2 driver.
+        if sif_load_module("rom0:XSIO2MAN", "").is_ok() {
+            let _ = sif_load_module("rom0:XPADMAN", "");
+        } else {
             let _ = sif_load_module("rom0:SIO2MAN", "");
             let _ = sif_load_module("rom0:PADMAN", "");
         }
@@ -471,6 +471,7 @@ mod mips_hw {
         port_open: [bool; 2],
         analog_configured: [bool; 2],
         act_aligned: [bool; 2],
+        config_attempts: [u8; 2],
         last_rumble: [(bool, u8); 2],
     }
 
@@ -481,6 +482,7 @@ mod mips_hw {
                 port_open: [false; 2],
                 analog_configured: [false; 2],
                 act_aligned: [false; 2],
+                config_attempts: [0; 2],
                 last_rumble: [(false, 0); 2],
             }
         }
@@ -624,6 +626,7 @@ mod mips_hw {
             if hw_state == PAD_STATE_DISCONN {
                 self.analog_configured[port] = false;
                 self.act_aligned[port] = false;
+                self.config_attempts[port] = 0;
                 self.last_rumble[port] = (false, 0);
                 return;
             }
@@ -631,32 +634,50 @@ mod mips_hw {
                 return;
             }
             if !self.analog_configured[port] {
-                if pad_type != PAD_TYPE_DUALSHOCK && pad_type != PAD_TYPE_ANALOG {
-                    let _ = pad_rpc_call(build_pad_set_main_mode_payload(
+                if pad_type == PAD_TYPE_DUALSHOCK || pad_type == PAD_TYPE_ANALOG {
+                    self.analog_configured[port] = true;
+                    self.config_attempts[port] = 0;
+                } else if self.config_attempts[port] < 6 {
+                    self.config_attempts[port] += 1;
+                    if let Some(reply) = pad_rpc_call(build_pad_set_main_mode_payload(
                         proto,
                         port as u8,
                         0,
                         PAD_MMODE_DUALSHOCK,
                         PAD_MMODE_LOCK,
-                    ));
+                    )) {
+                        if reply.word(5) != 0 {
+                            self.analog_configured[port] = true;
+                            self.config_attempts[port] = 0;
+                        }
+                    }
+                } else {
+                    self.analog_configured[port] = true;
                 }
-                self.analog_configured[port] = true;
                 return;
             }
             if !self.act_aligned[port] && nr_actuators > 0 {
-                let _ = pad_rpc_call(build_pad_set_act_align_payload(proto, port as u8, 0));
-                self.act_aligned[port] = true;
+                if let Some(reply) =
+                    pad_rpc_call(build_pad_set_act_align_payload(proto, port as u8, 0))
+                {
+                    if reply.word(5) != 0 {
+                        self.act_aligned[port] = true;
+                    }
+                }
                 return;
             }
             if desired_rumble != self.last_rumble[port] {
-                let _ = pad_rpc_call(build_pad_set_act_dir_payload(
+                if let Some(reply) = pad_rpc_call(build_pad_set_act_dir_payload(
                     proto,
                     port as u8,
                     0,
                     desired_rumble.0,
                     desired_rumble.1,
-                ));
-                self.last_rumble[port] = desired_rumble;
+                )) {
+                    if reply.word(5) != 0 {
+                        self.last_rumble[port] = desired_rumble;
+                    }
+                }
             }
         }
     }

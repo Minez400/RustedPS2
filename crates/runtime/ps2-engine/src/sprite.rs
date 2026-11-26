@@ -79,13 +79,18 @@ impl SpriteParams {
     }
 }
 
-/// Emits one textured GS `Sprite` quad respecting NPOT `content_w/content_h` and alpha cutout + blending.
-pub fn emit_sprite_quad<const N: usize>(
+/// Emits one textured GS `Sprite` quad respecting NPOT `content_w/content_h` and alpha cutout + blending,
+/// flushing the GIF packet if remaining space drops below 16 QWs.
+pub fn emit_sprite_quad_flushed<const N: usize>(
     pkt: &mut GifPacket<N>,
     ui: &UiContext,
     tex: &TextureInfo,
     params: SpriteParams,
+    mut flush_if_needed: impl FnMut(&mut GifPacket<N>),
 ) {
+    if pkt.remaining() < 16 {
+        flush_if_needed(pkt);
+    }
     let [mut u0, mut v0, mut u1, mut v1] = params
         .uv_rect
         .unwrap_or([0, 0, tex.content_w, tex.content_h]);
@@ -104,6 +109,7 @@ pub fn emit_sprite_quad<const N: usize>(
     let _ = pkt.push_ad(GsReg::Alpha1, encode_alpha(AlphaConfig::STANDARD_BLEND));
     let _ = pkt.push_ad(GsReg::Test1, GsTestConfig::alpha_greater(0x01).encode());
     let _ = pkt.push_ad(GsReg::Tex0_1, tex.tex0);
+    let _ = pkt.push_ad(GsReg::Tex1_1, 0x01);
     let _ = pkt.push_ad(GsReg::Clamp1, encode_clamp(ClampMode::Clamp, ClampMode::Clamp));
 
     let prim = GsPrimConfig {
@@ -132,6 +138,17 @@ pub fn emit_sprite_quad<const N: usize>(
             0,
         ),
     );
+    let _ = pkt.push_ad(GsReg::Test1, GsTestConfig::DEPTH_ALWAYS.encode());
+}
+
+/// Emits one textured GS `Sprite` quad respecting NPOT `content_w/content_h` and alpha cutout + blending.
+pub fn emit_sprite_quad<const N: usize>(
+    pkt: &mut GifPacket<N>,
+    ui: &UiContext,
+    tex: &TextureInfo,
+    params: SpriteParams,
+) {
+    emit_sprite_quad_flushed(pkt, ui, tex, params, |_| {});
 }
 
 /// Parameters for [`emit_nine_slice`].
@@ -145,12 +162,14 @@ pub struct NineSliceRect {
     pub tint: Rgba32,
 }
 
-/// Draws a scalable 9-slice UI box keeping crisp corners (`border` px) regardless of target width/height.
-pub fn emit_nine_slice<const N: usize>(
+/// Draws a scalable 9-slice UI box keeping crisp corners (`border` px) regardless of target width/height,
+/// flushing the GIF packet between slices if needed.
+pub fn emit_nine_slice_flushed<const N: usize>(
     pkt: &mut GifPacket<N>,
     ui: &UiContext,
     tex: &TextureInfo,
     ns: NineSliceRect,
+    mut flush_if_needed: impl FnMut(&mut GifPacket<N>),
 ) {
     let tw = tex.content_w.max(2);
     let th = tex.content_h.max(2);
@@ -171,7 +190,7 @@ pub fn emit_nine_slice<const N: usize>(
             if cw <= 0.1 || ch <= 0.1 {
                 continue;
             }
-            emit_sprite_quad(
+            emit_sprite_quad_flushed(
                 pkt,
                 ui,
                 tex,
@@ -179,7 +198,18 @@ pub fn emit_nine_slice<const N: usize>(
                     .size(cw, ch)
                     .uv(us[col], vs[row], us[col + 1], vs[row + 1])
                     .tint(ns.tint),
+                &mut flush_if_needed,
             );
         }
     }
+}
+
+/// Draws a scalable 9-slice UI box keeping crisp corners (`border` px) regardless of target width/height.
+pub fn emit_nine_slice<const N: usize>(
+    pkt: &mut GifPacket<N>,
+    ui: &UiContext,
+    tex: &TextureInfo,
+    ns: NineSliceRect,
+) {
+    emit_nine_slice_flushed(pkt, ui, tex, ns, |_| {});
 }

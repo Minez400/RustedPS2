@@ -121,7 +121,7 @@ _ps2_sys_get_memory_size:
     .end _ps2_sys_get_memory_size
 
     # KSU-aware BIOS syscall dispatcher matching ps2sdk/ee/kernel/src/kernel.S (__syscall).
-    # Needed when invoked from interrupt handlers (DMAC_SIF0 callback runs in Kernel Mode).
+    # Uses caller-saved $t8/$t9 ($24/$25) instead of $k0 ($26) to stay safe against interrupts.
     .globl _ps2_raw_syscall
     .ent _ps2_raw_syscall
 _ps2_raw_syscall:
@@ -139,14 +139,14 @@ _ps2_raw_syscall:
     subu    $3, $0, $3
 2:
     sll     $3, $3, 2
-    lui     $26, 0x8000
-    lhu     $2, 0x02F0($26)
+    lui     $24, 0x8000
+    lhu     $2, 0x02F0($24)
     sll     $2, $2, 16
-    lh      $26, 0x02F8($26)
-    addu    $2, $2, $26
+    lh      $25, 0x02F8($24)
+    addu    $2, $2, $25
     addu    $3, $3, $2
-    lw      $26, 0($3)
-    jr      $26
+    lw      $24, 0($3)
+    jr      $24
     nop
     .end _ps2_raw_syscall
 

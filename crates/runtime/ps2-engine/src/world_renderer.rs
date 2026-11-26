@@ -13,7 +13,7 @@ use ps2_vu::math::{Mat4, Vec4};
 use crate::camera::Camera;
 use crate::clipper::{clip_triangle_near_and_guard, ClipVert};
 use crate::ecs::World;
-use crate::ui::{Rect, UiContext};
+use crate::ui::UiContext;
 
 pub const DEFAULT_CUBE_TEX_SIZE: usize = 64;
 
@@ -146,7 +146,14 @@ pub fn emit_frame_begin<const N: usize>(
     let _ = pkt.push_ad(GsReg::Prmodecont, 1);
     let _ = pkt.push_ad(GsReg::Colclamp, 1);
     let _ = pkt.push_ad(GsReg::Test1, GsTestConfig::DEPTH_ALWAYS.encode());
-    ui.draw_rect(pkt, Rect::new(0.0, 0.0, w as f32, h as f32), target.clear_color);
+    let _ = pkt.push_ad(GsReg::Prim, GsPrimConfig::flat(GsPrimType::Sprite).encode());
+    let _ = pkt.push_ad(GsReg::Rgbaq, target.clear_color.to_gs_rgbaq(1.0));
+    let x0 = coord_to_gs_fixed4(0.0, ui.origin_x);
+    let y0 = coord_to_gs_fixed4(0.0, ui.origin_y);
+    let x1 = coord_to_gs_fixed4(w as f32, ui.origin_x);
+    let y1 = coord_to_gs_fixed4(h as f32, ui.origin_y);
+    let _ = pkt.push_ad(GsReg::Xyz2, encode_xyz2(x0, y0, 0));
+    let _ = pkt.push_ad(GsReg::Xyz2, encode_xyz2(x1, y1, 0));
 }
 
 struct ScreenVert {

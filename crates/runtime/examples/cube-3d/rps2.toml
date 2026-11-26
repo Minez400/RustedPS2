@@ -1,0 +1,19 @@
+[project]
+name = "cube-3d"
+video_mode = "ntsc"
+title_id = "SLUS_999.00"
+initial_scene = "Scene_Main"
+resolution = "640x448"
+fb_16bit = false
+flicker_filter = true
+ee_ram_profile = "32mb"
+
+[layers]
+layer0 = "L0:Background"
+layer1 = "L1:World3D"
+layer2 = "L2:Actors"
+layer3 = "L3:Effects"
+layer4 = "L4:HudBack"
+layer5 = "L5:HudMid"
+layer6 = "L6:HudFront"
+layer7 = "L7:Debug"

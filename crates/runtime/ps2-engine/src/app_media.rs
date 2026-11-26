@@ -10,7 +10,9 @@ use crate::layers::LayerCmd;
 use crate::mesh_loader::{
     emit_ps2mesh, MeshError, MeshHandle, MeshMetadata, MeshRenderTarget,
 };
-use crate::sprite::{emit_nine_slice, emit_sprite_quad, NineSliceRect, SpriteParams};
+use crate::sprite::{
+    emit_nine_slice_flushed, emit_sprite_quad_flushed, NineSliceRect, SpriteParams,
+};
 use crate::texture::{TextureError, TextureHandle, TextureInfo};
 
 impl Ps2App {
@@ -193,7 +195,7 @@ impl Ps2App {
         }
         self.ensure_overlay();
         let info = self.textures.resolve_or_fallback(handle);
-        emit_sprite_quad(&mut self.pkt, &self.ui, &info, params);
+        emit_sprite_quad_flushed(&mut self.pkt, &self.ui, &info, params, Self::flush_gif_if_needed);
     }
 
     pub fn draw_nine_slice(
@@ -224,6 +226,6 @@ impl Ps2App {
         }
         self.ensure_overlay();
         let info = self.textures.resolve_or_fallback(handle);
-        emit_nine_slice(&mut self.pkt, &self.ui, &info, rect);
+        emit_nine_slice_flushed(&mut self.pkt, &self.ui, &info, rect, Self::flush_gif_if_needed);
     }
 }

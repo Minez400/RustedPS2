@@ -6,7 +6,7 @@ use crate::ecs::EntityId;
 use crate::fmt_stack::StackWriter;
 use crate::layers::{Layer, LayerCmd};
 use crate::overlay::{draw_debug_overlay_flushed, OverlayFrameInfo};
-use crate::sprite::{emit_nine_slice, emit_sprite_quad};
+use crate::sprite::{emit_nine_slice_flushed, emit_sprite_quad_flushed};
 use crate::ui::Rect;
 use crate::world_renderer::{render_world_3d_layer, WorldPassDesc};
 
@@ -135,12 +135,24 @@ impl Ps2App {
                     LayerCmd::Sprite { tex, params } => {
                         self.ensure_overlay();
                         let info = self.textures.resolve_or_fallback(tex);
-                        emit_sprite_quad(&mut self.pkt, &self.ui, &info, params);
+                        emit_sprite_quad_flushed(
+                            &mut self.pkt,
+                            &self.ui,
+                            &info,
+                            params,
+                            Self::flush_gif_if_needed,
+                        );
                     }
                     LayerCmd::NineSlice { tex, rect } => {
                         self.ensure_overlay();
                         let info = self.textures.resolve_or_fallback(tex);
-                        emit_nine_slice(&mut self.pkt, &self.ui, &info, rect);
+                        emit_nine_slice_flushed(
+                            &mut self.pkt,
+                            &self.ui,
+                            &info,
+                            rect,
+                            Self::flush_gif_if_needed,
+                        );
                     }
                     LayerCmd::Text { font, x, y, style, msg } => {
                         self.emit_text_immediate(font, x, y, style, msg.as_str());

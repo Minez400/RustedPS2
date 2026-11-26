@@ -12,6 +12,7 @@ use ps2_hal::gs_regs::{
 use ps2_vu::math::{Mat4, Vec4};
 
 use crate::camera::Camera;
+use crate::clipper::{clip_triangle_near_and_guard, ClipVert};
 use crate::light::LightRig;
 use crate::ui::UiContext;
 use crate::world_renderer::max_z_for_psm;
@@ -135,6 +136,138 @@ pub struct MeshRenderTarget<'a> {
     pub tint: Rgba32,
 }
 
+#[derive(Clone, Copy)]
+struct StripVert {
+    cv: ClipVert,
+    color: Rgba32,
+}
+
+impl StripVert {
+    const ZERO: Self = Self {
+        cv: ClipVert::ZERO,
+        color: Rgba32::WHITE,
+    };
+}
+
+#[inline]
+const fn abs_f32(x: f32) -> f32 {
+    if x < 0.0 {
+        -x
+    } else {
+        x
+    }
+}
+
+#[inline]
+const fn is_clip_guard_safe(cv: ClipVert) -> bool {
+    cv.clip.w >= 0.05
+        && (cv.clip.z + cv.clip.w) >= 0.0
+        && abs_f32(cv.clip.x) <= 2.5 * cv.clip.w
+        && abs_f32(cv.clip.y) <= 2.5 * cv.clip.w
+}
+
+#[inline]
+const fn average_tri_color(a: Rgba32, b: Rgba32, c: Rgba32) -> Rgba32 {
+    Rgba32::new(
+        ((a.r as u16 + b.r as u16 + c.r as u16) / 3) as u8,
+        ((a.g as u16 + b.g as u16 + c.g as u16) / 3) as u8,
+        ((a.b as u16 + b.b as u16 + c.b as u16) / 3) as u8,
+        ((a.a as u16 + b.a as u16 + c.a as u16) / 3) as u8,
+    )
+}
+
+#[inline]
+fn emit_strip_vertex<const N: usize>(
+    pkt: &mut GifPacket<N>,
+    target: &MeshRenderTarget<'_>,
+    z_scale: f32,
+    sv: StripVert,
+    skip_kick: bool,
+) {
+    let q = 1.0 / sv.cv.clip.w;
+    let sx = (sv.cv.clip.x * q * 0.5 + 0.5) * target.screen_w;
+    let sy = (0.5 - sv.cv.clip.y * q * 0.5) * target.screen_h;
+    let z_norm = (1.0 - (sv.cv.clip.z * q * 0.5 + 0.5)).clamp(0.0, 1.0);
+    let _ = pkt.push_ad(GsReg::St, encode_st(sv.cv.uv[0] * q, sv.cv.uv[1] * q));
+    let _ = pkt.push_ad(GsReg::Rgbaq, sv.color.to_gs_rgbaq(q));
+    let reg = if skip_kick { GsReg::Xyz3 } else { GsReg::Xyz2 };
+    let _ = pkt.push_ad(
+        reg,
+        encode_xyz2(
+            coord_to_gs_fixed4(sx, target.ui.origin_x),
+            coord_to_gs_fixed4(sy, target.ui.origin_y),
+            (z_norm * z_scale) as u32,
+        ),
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_mesh_clipped_tri<const N: usize>(
+    pkt: &mut GifPacket<N>,
+    target: &MeshRenderTarget<'_>,
+    z_scale: f32,
+    v0: StripVert,
+    v1: StripVert,
+    v2: StripVert,
+    setup_gs: &impl Fn(&mut GifPacket<N>),
+    flush_if_needed: &mut impl FnMut(&mut GifPacket<N>),
+) {
+    let mut clipped = [ClipVert::ZERO; 9];
+    let n = clip_triangle_near_and_guard([v0.cv, v1.cv, v2.cv], &mut clipped);
+    if n < 3 {
+        return;
+    }
+    let tri_color = average_tri_color(v0.color, v1.color, v2.color);
+    let tri_prim = GsPrimConfig {
+        textured: true,
+        ..GsPrimConfig::gouraud(GsPrimType::Triangle)
+    }
+    .encode();
+    let strip_prim = GsPrimConfig {
+        textured: true,
+        ..GsPrimConfig::gouraud(GsPrimType::TriangleStrip)
+    }
+    .encode();
+
+    if pkt.remaining() < 16 {
+        flush_if_needed(pkt);
+        setup_gs(pkt);
+    }
+    let _ = pkt.push_ad(GsReg::Prim, tri_prim);
+
+    let anchor = StripVert {
+        cv: clipped[0],
+        color: tri_color,
+    };
+    let mut k = 1usize;
+    while k + 1 < n {
+        if pkt.remaining() < 16 {
+            flush_if_needed(pkt);
+            setup_gs(pkt);
+            let _ = pkt.push_ad(GsReg::Prim, tri_prim);
+        }
+        let b = StripVert {
+            cv: clipped[k],
+            color: tri_color,
+        };
+        let c = StripVert {
+            cv: clipped[k + 1],
+            color: tri_color,
+        };
+        emit_strip_vertex(pkt, target, z_scale, anchor, false);
+        emit_strip_vertex(pkt, target, z_scale, b, false);
+        emit_strip_vertex(pkt, target, z_scale, c, false);
+        k += 1;
+    }
+
+    if pkt.remaining() < 4 {
+        flush_if_needed(pkt);
+        setup_gs(pkt);
+    } else {
+        let _ = pkt.push_ad(GsReg::Prim, strip_prim);
+    }
+}
+
 /// Renders a pre-cooked `.ps2mesh` using frustum-culled VU chunks and native GS `TriangleStrip`
 /// with `ADC` restart via `XYZ3` (no degenerate triangles).
 pub fn emit_ps2mesh<const N: usize>(
@@ -209,12 +342,11 @@ pub fn emit_ps2mesh<const N: usize>(
         }
 
         let mut valid_streak: u8 = 0;
+        let mut hw_streak: u8 = 0;
+        let mut prev2 = StripVert::ZERO;
+        let mut prev1 = StripVert::ZERO;
+
         for v_i in 0..(chunk.vertex_count as usize) {
-            if pkt.remaining() < 16 {
-                flush_if_needed(pkt);
-                setup_gs(pkt);
-                valid_streak = 0;
-            }
             let v_off = verts_start + ((chunk.vertex_offset as usize) + v_i) * Ps2VertexPacked::SIZE;
             let Some(v_slice) = mesh_bytes.get(v_off..v_off + Ps2VertexPacked::SIZE) else {
                 break;
@@ -226,15 +358,6 @@ pub fn emit_ps2mesh<const N: usize>(
                 (pv.pos[2] as f32) * pos_scale,
             );
             let clip = mvp.mul_vec4(local);
-            if clip.w <= 0.2 {
-                valid_streak = 0;
-                continue;
-            }
-            let q = 1.0 / clip.w;
-            let sx = (clip.x * q * 0.5 + 0.5) * target.screen_w;
-            let sy = (0.5 - clip.y * q * 0.5) * target.screen_h;
-            let z_norm = (1.0 - (clip.z * q * 0.5 + 0.5)).clamp(0.0, 1.0);
-
             let local_n = Vec4::dir(
                 (pv.normal[0] as f32) / 127.0,
                 (pv.normal[1] as f32) / 127.0,
@@ -242,22 +365,57 @@ pub fn emit_ps2mesh<const N: usize>(
             );
             let world_n = target.model.mul_vec4(local_n).normalize3();
             let color = target.lights.shade_gouraud(world_n, target.tint);
+            let cur = StripVert {
+                cv: ClipVert {
+                    clip,
+                    uv: [(pv.uv[0] as f32) / 4096.0, (pv.uv[1] as f32) / 4096.0],
+                },
+                color,
+            };
 
-            let u = (pv.uv[0] as f32) / 4096.0;
-            let v = (pv.uv[1] as f32) / 4096.0;
-            let _ = pkt.push_ad(GsReg::St, encode_st(u * q, v * q));
-            let _ = pkt.push_ad(GsReg::Rgbaq, color.to_gs_rgbaq(q));
+            if pv.is_adc_skip() || valid_streak < 2 {
+                if is_clip_guard_safe(cur.cv) {
+                    if pkt.remaining() < 16 {
+                        flush_if_needed(pkt);
+                        setup_gs(pkt);
+                        hw_streak = 0;
+                    }
+                    emit_strip_vertex(pkt, target, z_scale, cur, true);
+                    hw_streak = (hw_streak + 1).min(2);
+                } else {
+                    hw_streak = 0;
+                }
+            } else if is_clip_guard_safe(prev2.cv)
+                && is_clip_guard_safe(prev1.cv)
+                && is_clip_guard_safe(cur.cv)
+            {
+                if pkt.remaining() < 20 {
+                    flush_if_needed(pkt);
+                    setup_gs(pkt);
+                    hw_streak = 0;
+                }
+                if hw_streak < 2 {
+                    emit_strip_vertex(pkt, target, z_scale, prev2, true);
+                    emit_strip_vertex(pkt, target, z_scale, prev1, true);
+                    hw_streak = 2;
+                }
+                emit_strip_vertex(pkt, target, z_scale, cur, false);
+            } else {
+                emit_mesh_clipped_tri(
+                    pkt,
+                    target,
+                    z_scale,
+                    prev2,
+                    prev1,
+                    cur,
+                    &setup_gs,
+                    &mut flush_if_needed,
+                );
+                hw_streak = 0;
+            }
 
-            let skip_kick = pv.is_adc_skip() || valid_streak < 2;
-            let reg = if skip_kick { GsReg::Xyz3 } else { GsReg::Xyz2 };
-            let _ = pkt.push_ad(
-                reg,
-                encode_xyz2(
-                    coord_to_gs_fixed4(sx, target.ui.origin_x),
-                    coord_to_gs_fixed4(sy, target.ui.origin_y),
-                    (z_norm * z_scale) as u32,
-                ),
-            );
+            prev2 = prev1;
+            prev1 = cur;
             valid_streak = (valid_streak + 1).min(2);
         }
     }

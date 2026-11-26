@@ -315,6 +315,9 @@ impl<const SLOTS: usize> FontCache<SLOTS> {
             let _ = p.push_ad(GsReg::Prim, prim.encode());
             let _ = p.push_ad(GsReg::Rgbaq, desc.color.to_gs_rgbaq(1.0));
         };
+        if pkt.remaining() < 16 {
+            flush_if_needed(pkt);
+        }
         setup_state(pkt);
 
         let line_h = (slot.header.line_height as f32) * desc.scale;
@@ -366,6 +369,10 @@ impl<const SLOTS: usize> FontCache<SLOTS> {
             }
             cursor_y += line_h;
         }
+        if pkt.remaining() < 2 {
+            flush_if_needed(pkt);
+        }
+        let _ = pkt.push_ad(GsReg::Test1, GsTestConfig::DEPTH_ALWAYS.encode());
     }
 
     fn measure_single_line(&self, slot: &FontSlot, scale: f32, line: &str) -> f32 {

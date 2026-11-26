@@ -88,8 +88,9 @@ pub struct SifRpcRendPkt {
     pub cbuf: u32,
 }
 
-/// IOP module load argument & return payload (`struct _lf_module_load_arg`, 512 bytes).
-#[repr(C, align(16))]
+/// IOP module load argument & return payload (`struct _lf_module_load_arg`, 512 bytes,
+/// 64-byte aligned so it never shares an EE D-Cache line with adjacent `.bss` variables).
+#[repr(C, align(64))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LoadFileModuleArg {
     pub arg_len_or_result: i32,
@@ -155,11 +156,12 @@ pub mod hw {
     use ps2_hal::dmac::{CHCR_OFFSET, CHCR_STR_BIT, D_STAT};
     use ps2_hal::mmio::{to_dma_phys_addr, to_uncached_addr};
     use ps2_hal::syscall::{
-        add_dmac_handler, create_sema, delete_sema, disable_interrupts, ee_sync,
-        enable_dmac_channel, enable_interrupts, exit_handler, flush_cache, isif_set_dchain,
-        isignal_sema, sif_get_reg, sif_set_dchain, sif_set_dma, sif_set_reg, spin_nops,
-        wait_sema, CacheOp, EeSemaAttr, DMAC_SIF0, SIF_REG_SMFLAG, SIF_REG_SUBADDR,
-        SIF_SYSREG_MAINADDR, SIF_SYSREG_RPCINIT, SIF_SYSREG_SUBADDR,
+        add_dmac_handler, create_sema, delete_sema, disable_dmac_channel, disable_interrupts,
+        ee_sync, enable_dmac_channel, enable_interrupts, exit_handler, flush_cache,
+        isif_set_dchain, isignal_sema, remove_dmac_handler, sif_get_reg, sif_set_dchain,
+        sif_set_dma, sif_set_reg, spin_nops, wait_sema, CacheOp, EeSemaAttr, DMAC_SIF0,
+        SIF_REG_SMFLAG, SIF_REG_SUBADDR, SIF_SYSREG_MAINADDR, SIF_SYSREG_RPCINIT,
+        SIF_SYSREG_SUBADDR,
     };
 
     use super::*;
@@ -183,6 +185,9 @@ pub mod hw {
 
     #[repr(C, align(64))]
     struct AlignedBuf<const N: usize>([u8; N]);
+
+    #[repr(C, align(64))]
+    struct CacheLine<T>(T);
 
     /// Mirrors `struct cmd_data` in `ps2sdk/ee/kernel/src/sifcmd.c` for `SIF_SYSREG_MAINADDR`.
     #[repr(C, align(64))]
@@ -208,7 +213,8 @@ pub mod hw {
     static PKT_TABLE: SyncCell<AlignedBuf<{ PKT_SLOTS * RPC_PACKET_SIZE }>> =
         SyncCell::new(AlignedBuf([0; PKT_SLOTS * RPC_PACKET_SIZE]));
     static CMD_SEND_PKT: SyncCell<AlignedBuf<64>> = SyncCell::new(AlignedBuf([0; 64]));
-    static SREGS: SyncCell<[u32; 32]> = SyncCell::new([0; 32]);
+    static RPC_INIT_PKT: SyncCell<AlignedBuf<64>> = SyncCell::new(AlignedBuf([0; 64]));
+    static SREGS: SyncCell<CacheLine<[u32; 32]>> = SyncCell::new(CacheLine([0; 32]));
     static CMD_DATA: SyncCell<CmdData> = SyncCell::new(CmdData {
         pktbuf: 0,
         unused: 0,
@@ -219,8 +225,8 @@ pub mod hw {
         nr_usr_handlers: 0,
         sregs: 0,
     });
-    static RPC_PID: SyncCell<i32> = SyncCell::new(1);
-    static SIF_INITIALIZED: SyncCell<bool> = SyncCell::new(false);
+    static RPC_PID: SyncCell<CacheLine<i32>> = SyncCell::new(CacheLine(1));
+    static SIF_INITIALIZED: SyncCell<CacheLine<bool>> = SyncCell::new(CacheLine(false));
     static LOADFILE_CD: SyncCell<AlignedClientData> = SyncCell::new(AlignedClientData(
         SifRpcClientData {
             hdr: SifRpcHeader {
@@ -251,9 +257,8 @@ pub mod hw {
     }
 
     /// SIF0 DMAC interrupt handler (`_SifCmdIntHandler` in `ps2sdk/ee/kernel/src/sifcmd.c`).
+    /// Keeps interrupts masked across PKTBUF/BIOS table work until `exit_handler()` (`sync; ei`).
     unsafe extern "C" fn sif_cmd_int_handler(_channel: i32) -> i32 {
-        enable_interrupts();
-
         let pktbuf_uc = to_uncached_addr(PKTBUF.get() as usize) as *mut u32;
         let word0 = unsafe { read_volatile(pktbuf_uc) };
         let psize = word0 & 0xFF;
@@ -299,9 +304,6 @@ pub mod hw {
                     }
                     let sema_id = unsafe { read_volatile(&(*cd_uc).hdr.sema_id) };
                     let pkt_addr = unsafe { read_volatile(&(*cd_uc).hdr.pkt_addr) };
-                    if sema_id >= 0 {
-                        let _ = unsafe { isignal_sema(sema_id) };
-                    }
                     if pkt_addr != 0 {
                         let p_uc =
                             to_uncached_addr(pkt_addr as usize) as *mut SifRpcPktHeader;
@@ -311,7 +313,13 @@ pub mod hw {
                             write_volatile(&mut (*p_uc).rec_id, rec & !PACKET_F_ALLOC);
                         }
                     }
-                    unsafe { write_volatile(&mut (*cd_uc).hdr.pkt_addr, 0) };
+                    unsafe {
+                        write_volatile(&mut (*cd_uc).hdr.pkt_addr, 0);
+                        write_volatile(&mut (*cd_uc).hdr.sema_id, -1);
+                    }
+                    if sema_id >= 0 {
+                        let _ = unsafe { isignal_sema(sema_id) };
+                    }
                 }
             }
             _ => {}
@@ -451,7 +459,7 @@ pub mod hw {
             write_volatile(&mut (*cd_uc).sregs, sregs_uc as u32);
         }
 
-        unsafe {
+        let hid = unsafe {
             if (ps2_hal::mmio::read_u32(D_STAT) & DMAC_STAT_SIF0) != 0 {
                 ps2_hal::mmio::write_u32(D_STAT, DMAC_STAT_SIF0);
             }
@@ -465,18 +473,28 @@ pub mod hw {
                 enable_interrupts();
                 return Err(SifError::DmacHandlerFailed);
             }
-        }
+            hid
+        };
         enable_dmac_channel(DMAC_SIF0);
         enable_interrupts();
+
+        let cleanup_dmac = || {
+            let _ = disable_dmac_channel(DMAC_SIF0);
+            let _ = remove_dmac_handler(DMAC_SIF0, hid);
+        };
 
         let send_pkt_uc = to_uncached_addr(CMD_SEND_PKT.get() as usize) as *mut u8;
         let existing_sub = sif_get_reg(SIF_SYSREG_SUBADDR) as u32;
         if existing_sub != 0 {
+            let _ = sif_set_reg(SIF_SYSREG_MAINADDR, CMD_DATA.get() as i32);
             unsafe {
                 write_volatile(&mut (*cmd_data_uc()).iopbuf, existing_sub);
                 write_volatile(send_pkt_uc.add(16) as *mut u32, pktbuf_uc as u32);
             }
-            send_sif_cmd(SIF_CMD_CHANGE_SADDR, 0, send_pkt_uc, 32, 0, 0, 0)?;
+            if let Err(err) = send_sif_cmd(SIF_CMD_CHANGE_SADDR, 0, send_pkt_uc, 32, 0, 0, 0) {
+                cleanup_dmac();
+                return Err(err);
+            }
         } else {
             let mut ready = false;
             for _ in 0..INIT_SPIN_LIMIT {
@@ -487,6 +505,7 @@ pub mod hw {
                 spin_nop();
             }
             if !ready {
+                cleanup_dmac();
                 return Err(SifError::IopNotReady);
             }
             let subaddr = sif_get_reg(SIF_REG_SUBADDR);
@@ -496,11 +515,18 @@ pub mod hw {
                 write_volatile(&mut (*cmd_data_uc()).iopbuf, subaddr as u32);
                 write_volatile(send_pkt_uc.add(16) as *mut u32, pktbuf_uc as u32);
             }
-            send_sif_cmd(SIF_CMD_INIT_CMD, 0, send_pkt_uc, 32, 0, 0, 0)?;
+            if let Err(err) = send_sif_cmd(SIF_CMD_INIT_CMD, 0, send_pkt_uc, 32, 0, 0, 0) {
+                cleanup_dmac();
+                return Err(err);
+            }
         }
 
         if sif_get_reg(SIF_SYSREG_RPCINIT) == 0 {
-            send_sif_cmd(SIF_CMD_INIT_CMD, 1, send_pkt_uc, 16, 0, 0, 0)?;
+            let rpc_init_pkt_uc = to_uncached_addr(RPC_INIT_PKT.get() as usize) as *mut u8;
+            if let Err(err) = send_sif_cmd(SIF_CMD_INIT_CMD, 1, rpc_init_pkt_uc, 16, 0, 0, 0) {
+                cleanup_dmac();
+                return Err(err);
+            }
             let mut rpc_ready = false;
             for _ in 0..INIT_SPIN_LIMIT {
                 if unsafe { read_volatile(sregs_uc) } != 0 {
@@ -510,6 +536,7 @@ pub mod hw {
                 spin_nop();
             }
             if !rpc_ready {
+                cleanup_dmac();
                 return Err(SifError::RpcInitTimeout);
             }
             let _ = sif_set_reg(SIF_SYSREG_RPCINIT, 1);
@@ -553,6 +580,10 @@ pub mod hw {
 
         if let Err(err) = send_sif_cmd(SIF_CMD_RPC_BIND, 0, pkt as *mut u8, RPC_PACKET_SIZE, 0, 0, 0)
         {
+            unsafe {
+                write_volatile(&mut (*cd_uc).hdr.pkt_addr, 0);
+                write_volatile(&mut (*cd_uc).hdr.sema_id, -1);
+            }
             free_rpc_packet(pkt);
             let _ = delete_sema(sema_id);
             return Err(err);
@@ -619,6 +650,10 @@ pub mod hw {
             iop_buf,
             send_size,
         ) {
+            unsafe {
+                write_volatile(&mut (*cd_uc).hdr.pkt_addr, 0);
+                write_volatile(&mut (*cd_uc).hdr.sema_id, -1);
+            }
             free_rpc_packet(pkt);
             let _ = delete_sema(sema_id);
             return Err(err);

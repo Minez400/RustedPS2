@@ -42,6 +42,7 @@ fn sif_and_rpc_structs_match_ps2sdk_abi_sizes() {
     assert_eq!(size_of::<SifRpcRendPkt>(), 48);
 
     assert_eq!(size_of::<LoadFileModuleArg>(), 512);
+    assert_eq!(align_of::<LoadFileModuleArg>(), 64);
     assert_eq!(offset_of!(LoadFileModuleArg, path), 8);
     assert_eq!(offset_of!(LoadFileModuleArg, args), 260);
 }
@@ -116,6 +117,8 @@ fn pad_rpc_payload_builders_encode_expected_words() {
 fn pad_dma_parser_picks_latest_frame_and_decodes_buttons_and_sticks() {
     assert_eq!(select_latest_frame_index(10, 11), 1);
     assert_eq!(select_latest_frame_index(12, 11), 0);
+    assert_eq!(select_latest_frame_index(0xFFFF_FFFE, 1), 1);
+    assert_eq!(select_latest_frame_index(2, 0xFFFF_FFFF), 0);
 
     let mut slots = [PadDataNew::zeroed(), PadDataNew::zeroed()];
     slots[0].frame = 5;

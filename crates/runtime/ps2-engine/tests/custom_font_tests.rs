@@ -70,4 +70,7 @@ fn custom_font_measures_and_renders_ptbr_utf8_with_shadow_cleanly() {
         "Olá",
     );
     app.end_frame();
+
+    let (bw, _) = app.measure_text(ps2_engine::custom_font::FontHandle::DEFAULT, 1.0, "Olá çã");
+    assert!((bw - 36.0).abs() < 0.01, "expected 6 chars * 6px = 36, got {bw}");
 }

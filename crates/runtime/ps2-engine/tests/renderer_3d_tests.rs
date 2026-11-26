@@ -52,3 +52,50 @@ fn clipper_slices_triangle_crossing_near_plane_without_nan_or_overflow() {
         assert!(v.clip.w >= 0.05);
     }
 }
+
+#[test]
+fn sprite_quad_restores_depth_always_and_programs_tex1_1() {
+    use ps2_engine::sprite::{emit_sprite_quad_flushed, SpriteParams};
+    use ps2_engine::texture::TextureInfo;
+    use ps2_engine::ui::UiContext;
+    use ps2_hal::gs_regs::{GsReg, GsTestConfig};
+    use ps2_hal::gif::GifPacket;
+
+    let mut pkt = GifPacket::<128>::new();
+    let ui = UiContext::new(640.0, 448.0);
+    let tex = TextureInfo {
+        tex0: 0x100,
+        tbp: 0,
+        padded_w: 64,
+        padded_h: 64,
+        content_w: 64,
+        content_h: 64,
+        psm: PixelStorageMode::Psmt8,
+        cbp: 0,
+        blocks: 16,
+        pinned: false,
+    };
+    emit_sprite_quad_flushed(&mut pkt, &ui, &tex, SpriteParams::at(10.0, 10.0), |_| {});
+    let qwords = pkt.finish_eop();
+    let ad_pairs: Vec<(u64, u64)> = qwords.iter().skip(1).map(|q| (q.lo(), q.hi())).collect();
+    assert!(ad_pairs.iter().any(|&(_, reg)| reg == GsReg::Tex1_1 as u64));
+    let last_test1 = ad_pairs
+        .iter()
+        .rev()
+        .find(|&&(_, reg)| reg == GsReg::Test1 as u64)
+        .map(|&(val, _)| val);
+    assert_eq!(last_test1, Some(GsTestConfig::DEPTH_ALWAYS.encode()));
+}
+
+#[test]
+fn pad_ports_above_1_do_not_alias_port1() {
+    use ps2_engine::app::{AppConfig, Ps2App};
+    use ps2_io::pad::{PadButtons, PadState};
+
+    let mut app = Ps2App::init(AppConfig::default());
+    let mut p1 = PadState::new();
+    p1.update_synthetic(PadButtons::CROSS, [128, 128], [128, 128]);
+    app.set_pad_state(1, p1);
+    assert!(app.pad(1).is_connected());
+    assert!(!app.pad(2).is_connected());
+}

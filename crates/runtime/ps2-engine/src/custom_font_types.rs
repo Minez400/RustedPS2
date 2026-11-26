@@ -89,7 +89,7 @@ pub(crate) fn measure_builtin_5x7(scale: f32, text: &str) -> (f32, f32) {
     let mut max_w = 0.0f32;
     let mut lines = 0.0f32;
     for line in text.split('\n') {
-        let w = (line.len() as f32) * step_x;
+        let w = (line.chars().count() as f32) * step_x;
         if w > max_w {
             max_w = w;
         }

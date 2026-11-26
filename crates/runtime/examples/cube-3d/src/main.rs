@@ -260,6 +260,7 @@ pub extern "C" fn ps2_main() -> ! {
         }
 
         let mut db = GsDoubleBuffer::new_filtered(fb0.fbp, fb1.fbp, fb0.fbw, PixelStorageMode::Psmct32);
+        db.present_and_swap();
         let proj = Mat4::perspective(core::f32::consts::FRAC_PI_3, SCREEN_W / SCREEN_H, 0.5, 50.0);
         let view = Mat4::translation(0.0, 0.0, -4.2);
         let vp = proj.mul_mat4(&view);
