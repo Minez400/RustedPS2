@@ -8,6 +8,8 @@ authors.workspace = true
 [dependencies]
 ps2-formats = { path = "../../shared/ps2-formats" }
 ps2-gs = { path = "../../runtime/ps2-gs" }
+ps2-hal = { path = "../../runtime/ps2-hal" }
+ps2-io = { path = "../../runtime/ps2-io" }
 
 [dev-dependencies]
 ps2-engine = { path = "../../runtime/ps2-engine" }

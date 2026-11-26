@@ -47,7 +47,12 @@ fn match_pcsx2_in_dir(dir: &Path) -> Option<PathBuf> {
             continue;
         };
         let lower = fname.to_ascii_lowercase();
-        if lower.starts_with("pcsx2")
+        let is_installer = lower.contains("setup")
+            || lower.contains("install")
+            || lower.contains("unins")
+            || lower.contains("updater");
+        if !is_installer
+            && lower.starts_with("pcsx2")
             && (lower.ends_with(".exe") || (!lower.contains('.') && cfg!(not(windows))))
         {
             return Some(path);

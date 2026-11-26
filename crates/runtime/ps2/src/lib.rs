@@ -2,6 +2,7 @@
 //! Single-dependency ergonomic PlayStation 2 SDK facade (`use ps2::prelude::*;`).
 
 pub mod api;
+mod api_media;
 pub mod prelude;
 #[doc(hidden)]
 pub mod rt;

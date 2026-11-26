@@ -1,12 +1,12 @@
 //! RustedPS2 Studio — Pyrite64-inspired desktop visual editor for PlayStation 2 Rust games & homebrew.
 
 mod app;
+mod commands;
 mod config;
 mod menu_toolbar;
 mod nodegraph_panel;
 mod panels;
 mod viewport;
-mod vram_panel;
 
 use eframe::egui;
 

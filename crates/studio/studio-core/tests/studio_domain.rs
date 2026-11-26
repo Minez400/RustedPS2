@@ -81,3 +81,54 @@ fn node_graph_generates_clean_no_std_rust_logic() {
     assert!(code.contains("if pad.is_down(PadButtons::CROSS)"));
     assert!(code.contains("pad.set_rumble(true, 200)"));
 }
+
+#[test]
+fn strips_ansi_escape_sequences_cleanly_for_log_export() {
+    use studio_core::memory_budget::strip_ansi_codes;
+
+    let raw = "\x1b[1;32mFinished\x1b[0m release [optimized] \x1b[31merror[E0001]\x1b[0m";
+    assert_eq!(
+        strip_ansi_codes(raw),
+        "Finished release [optimized] error[E0001]"
+    );
+}
+
+#[test]
+fn computes_full_ps2_ee_vram_spu2_and_iso_hardware_budgets() {
+    use studio_core::memory_budget::compute_hardware_summary;
+
+    let proj = StudioProject::demo_default(PathBuf::from("."));
+    let summary = compute_hardware_summary(&proj, 512 * 1024, 128 * 1024, 256 * 1024);
+    assert_eq!(summary.ee.total_bytes, 32 * 1024 * 1024);
+    assert!(summary.ee.free_bytes > 28 * 1024 * 1024);
+    assert_eq!(summary.spu2.total_bytes, 2 * 1024 * 1024);
+    assert_eq!(summary.spu2.free_bytes, 2 * 1024 * 1024 - 128 * 1024);
+    assert!(summary.iso.dvd_sectors >= (512 * 1024 + 256 * 1024) / 2048);
+}
+
+#[test]
+fn project_supports_multiple_named_scenes_settings_and_ps2_script_codegen() {
+    use ps2_hal::gs_priv::Resolution;
+
+    let mut proj = StudioProject::demo_default(PathBuf::from("."));
+    assert_eq!(proj.settings.title_id, "SLUS_999.00");
+    assert_eq!(proj.settings.default_resolution, Resolution::Ntsc640x448);
+
+    let level2 = proj.add_scene("Level_Cave");
+    assert!(proj.switch_scene(level2));
+    assert_eq!(proj.active_scene_name(), "Level_Cave");
+    assert_eq!(proj.scene.entities.len(), 0);
+    assert!(proj.switch_scene(0));
+    assert_eq!(proj.scene.entities.len(), 3);
+
+    let graph = LogicGraphSpec {
+        nodes: vec![
+            (0, LogicNode::OnStart),
+            (1, LogicNode::SetClearColor { rgb: [20, 30, 40] }),
+        ],
+        wires: vec![(0, 1)],
+    };
+    let script = graph.generate_ps2_script_module("PlayerOrbit");
+    assert!(script.contains("use ps2::prelude::*;"));
+    assert!(script.contains("#[ps2::script]"));
+}

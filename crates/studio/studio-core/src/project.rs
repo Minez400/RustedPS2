@@ -6,6 +6,8 @@ use ps2_formats::{
     fnv1a_64, PixelStorageMode, Ps2SceneEntity, Ps2SceneHeader, Ps2SceneLight, Rgba32,
 };
 
+use crate::settings::{NamedScene, ProjectSettings, ScriptParam};
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct EditorEntity {
     pub id: u32,
@@ -18,6 +20,8 @@ pub struct EditorEntity {
     pub bounding_radius: f32,
     pub tint: [u8; 3],
     pub visible: bool,
+    pub script_asset: Option<String>,
+    pub script_params: Vec<ScriptParam>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -54,7 +58,10 @@ pub struct StudioProject {
     pub pcsx2_path: Option<PathBuf>,
     pub video_mode_pal: bool,
     pub framebuffer_16bit: bool,
+    pub settings: ProjectSettings,
     pub scene: SceneSnapshot,
+    pub scenes: Vec<NamedScene>,
+    pub active_scene_index: usize,
     pub vram_textures: Vec<VramTextureEntry>,
     next_entity_id: u32,
     undo_stack: Vec<SceneSnapshot>,
@@ -77,6 +84,11 @@ impl StudioProject {
                     bounding_radius: 1.8,
                     tint: [255, 240, 225],
                     visible: true,
+                    script_asset: Some("center_spin.rs".into()),
+                    script_params: vec![ScriptParam {
+                        name: "spin_speed".into(),
+                        value: "0.9".into(),
+                    }],
                 },
                 EditorEntity {
                     id: 2,
@@ -89,6 +101,8 @@ impl StudioProject {
                     bounding_radius: 1.0,
                     tint: [110, 235, 255],
                     visible: true,
+                    script_asset: None,
+                    script_params: Vec::new(),
                 },
                 EditorEntity {
                     id: 3,
@@ -101,6 +115,8 @@ impl StudioProject {
                     bounding_radius: 1.0,
                     tint: [255, 150, 195],
                     visible: true,
+                    script_asset: None,
+                    script_params: Vec::new(),
                 },
             ],
             lights: vec![
@@ -123,13 +139,22 @@ impl StudioProject {
             ambient_rgb: [0.22, 0.25, 0.30],
         };
 
+        let settings = ProjectSettings::default();
+        let initial_scene = NamedScene {
+            name: settings.initial_scene.clone(),
+            snapshot: scene.clone(),
+        };
+
         Self {
             name: "engine-demo".into(),
             manifest_path: workspace_root.join("crates/runtime/examples/engine-demo/Cargo.toml"),
             pcsx2_path: None,
             video_mode_pal: false,
             framebuffer_16bit: false,
+            settings,
             scene,
+            scenes: vec![initial_scene],
+            active_scene_index: 0,
             vram_textures: vec![
                 VramTextureEntry {
                     name: "font_atlas_5x7.ps2tex".into(),
@@ -196,8 +221,60 @@ impl StudioProject {
             bounding_radius: 1.2,
             tint: [220, 235, 255],
             visible: true,
+            script_asset: None,
+            script_params: Vec::new(),
         });
         self.scene.entities.len() - 1
+    }
+
+    pub fn active_scene_name(&self) -> &str {
+        self.scenes
+            .get(self.active_scene_index)
+            .map(|s| s.name.as_str())
+            .unwrap_or("Scene_Main")
+    }
+
+    pub fn add_scene(&mut self, name: &str) -> usize {
+        if let Some(slot) = self.scenes.get_mut(self.active_scene_index) {
+            slot.snapshot = self.scene.clone();
+        }
+        let clean = if name.trim().is_empty() {
+            format!("Scene_{}", self.scenes.len() + 1)
+        } else {
+            name.trim().to_string()
+        };
+        self.scenes.push(NamedScene {
+            name: clean,
+            snapshot: SceneSnapshot {
+                entities: Vec::new(),
+                lights: self.scene.lights.clone(),
+                clear_color: self.scene.clear_color,
+                ambient_rgb: self.scene.ambient_rgb,
+            },
+        });
+        self.scenes.len() - 1
+    }
+
+    pub fn switch_scene(&mut self, index: usize) -> bool {
+        if index >= self.scenes.len() {
+            return false;
+        }
+        if let Some(cur) = self.scenes.get_mut(self.active_scene_index) {
+            cur.snapshot = self.scene.clone();
+        }
+        self.active_scene_index = index;
+        self.scene = self.scenes[index].snapshot.clone();
+        self.undo_stack.clear();
+        self.redo_stack.clear();
+        true
+    }
+
+    /// Synchronizes resolution & bit-depth flags between `ProjectSettings` and VRAM toggles.
+    pub fn apply_settings_to_flags(&mut self) {
+        self.framebuffer_16bit = self.settings.fb_16bit;
+        self.video_mode_pal =
+            self.settings.default_resolution.crtc_timing(false).video_mode
+                == ps2_hal::syscall::VideoMode::Pal;
     }
 
     pub fn remove_entity(&mut self, index: usize) -> bool {

@@ -14,7 +14,7 @@ use ps2_io::spu2::Spu2Manager;
 use ps2_vu::math::Vec4;
 
 pub use crate::app_config::{
-    AppConfig, BuiltinStaging, EngineError, GameApp, ResolutionReport,
+    run_app, AppConfig, BuiltinStaging, EngineError, GameApp, ResolutionReport,
 };
 use crate::audio::SoundBank;
 use crate::camera::Camera;
@@ -365,43 +365,5 @@ impl Ps2App {
         }
         self.pkt.clear();
         self.fps.end_frame(self.resolution.target_hz());
-    }
-
-    #[inline]
-    pub fn dma_staging_buffers(&mut self) -> (&mut BuiltinStaging, &mut GifPacket<2048>) {
-        (&mut self.staging, &mut self.pkt)
-    }
-
-    #[inline]
-    pub fn vram_mut(&mut self) -> &mut VramAllocator {
-        &mut self.vram
-    }
-
-    #[inline]
-    pub fn spu2_mut(&mut self) -> &mut Spu2Manager {
-        &mut self.spu2
-    }
-
-    #[inline]
-    pub fn record_ee_dynamic_bytes(&mut self, bytes: usize) {
-        self.dynamic_ee_used = bytes;
-    }
-
-    #[inline]
-    pub fn record_scratchpad_bytes(&mut self, bytes: usize) {
-        self.scratchpad_used = bytes;
-    }
-}
-
-/// Runs a `GameApp` loop infinitely on PlayStation 2 EE hardware.
-pub fn run_app<A: GameApp>() -> ! {
-    let mut ps2 = Ps2App::init(A::config());
-    let mut game = A::init(&mut ps2);
-    loop {
-        ps2.begin_frame();
-        let dt = ps2.delta_secs();
-        game.update(&mut ps2, dt);
-        game.draw(&mut ps2);
-        ps2.end_frame();
     }
 }

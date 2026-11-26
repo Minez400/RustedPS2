@@ -10,6 +10,7 @@ use studio_core::nodegraph::{LogicGraphSpec, LogicNode};
 pub struct NodeGraphState {
     pub snarl: Snarl<LogicNode>,
     pub show_codegen_preview: bool,
+    pub emit_ps2_script_api: bool,
 }
 
 impl Default for NodeGraphState {
@@ -51,6 +52,7 @@ impl Default for NodeGraphState {
         Self {
             snarl,
             show_codegen_preview: true,
+            emit_ps2_script_api: true,
         }
     }
 }
@@ -168,6 +170,7 @@ pub fn show_nodegraph(ui: &mut egui::Ui, state: &mut NodeGraphState, export_clic
             );
         }
         ui.separator();
+        ui.toggle_value(&mut state.emit_ps2_script_api, "ps2::script API");
         ui.toggle_value(&mut state.show_codegen_preview, "Show Rust Codegen");
         if ui.button("Export target/scene_logic.rs").clicked() {
             *export_clicked = true;
@@ -192,7 +195,12 @@ pub fn show_nodegraph(ui: &mut egui::Ui, state: &mut NodeGraphState, export_clic
 
     if state.show_codegen_preview {
         ui.separator();
-        let code = state.to_graph_spec().generate_rust_module();
+        let spec = state.to_graph_spec();
+        let code = if state.emit_ps2_script_api {
+            spec.generate_ps2_script_module("SceneScript")
+        } else {
+            spec.generate_rust_module()
+        };
         egui::ScrollArea::vertical().show(ui, |ui| {
             ui.label(RichText::new(code).monospace().size(11.0).color(Color32::from_rgb(165, 225, 255)));
         });

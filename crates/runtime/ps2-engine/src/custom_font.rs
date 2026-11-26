@@ -1,54 +1,18 @@
 //! Runtime Unicode/PT-BR `.ps2font` loader, metrics measurer, and GS alpha-blended text renderer.
 
-use ps2_formats::{fnv1a_64, Align16, Ps2FontHeader, Ps2FontView, Ps2GlyphMetric, Rgba32};
+use ps2_formats::{fnv1a_64, Align16, Ps2FontHeader, Ps2FontView, Ps2GlyphMetric};
 use ps2_gs::tex_regs::{encode_alpha, encode_clamp, AlphaConfig, ClampMode};
 use ps2_gs::vram::VramAllocator;
 use ps2_hal::gif::GifPacket;
 use ps2_hal::gs_regs::{coord_to_gs_fixed4, encode_xyz2, GsPrimConfig, GsPrimType, GsReg, GsTestConfig};
 
-use crate::texture::{TextureCache, TextureError, TextureHandle};
+use crate::custom_font_types::measure_builtin_5x7;
+pub use crate::custom_font_types::{
+    FontDrawDesc, FontError, FontHandle, FontReloadEntry, FontSlotTarget, TextAlign, TextStyle,
+    MAX_FONT_SLOTS, MAX_GLYPHS_PER_FONT,
+};
+use crate::texture::{TextureCache, TextureHandle};
 use crate::ui::{encode_uv, UiContext};
-
-pub const MAX_FONT_SLOTS: usize = 4;
-pub const MAX_GLYPHS_PER_FONT: usize = 192;
-
-/// Handle to a resident font (`FontHandle::DEFAULT` targets the built-in 5x7 ASCII font).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct FontHandle(pub u16);
-
-impl FontHandle {
-    pub const DEFAULT: Self = Self(u16::MAX);
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TextAlign {
-    Left,
-    Center,
-    Right,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FontError {
-    InvalidFormat,
-    CacheFull,
-    TooManyGlyphs,
-    NotFound,
-    Texture(TextureError),
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct FontReloadEntry {
-    pub slot_idx: usize,
-    pub hash: u64,
-    pub tex_slot_idx: usize,
-    pub pinned: bool,
-}
-
-impl From<TextureError> for FontError {
-    fn from(value: TextureError) -> Self {
-        Self::Texture(value)
-    }
-}
 
 #[derive(Clone, Copy)]
 struct FontSlot {
@@ -404,61 +368,8 @@ impl<const SLOTS: usize> FontCache<SLOTS> {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-pub struct FontSlotTarget {
-    pub slot_idx: usize,
-    pub tex_slot_override: Option<usize>,
-    pub hash: u64,
-    pub pinned: bool,
-}
-
 impl<const SLOTS: usize> Default for FontCache<SLOTS> {
     fn default() -> Self {
         Self::new()
     }
-}
-
-#[derive(Clone, Copy)]
-pub struct FontDrawDesc<'a> {
-    pub handle: FontHandle,
-    pub x: f32,
-    pub y: f32,
-    pub scale: f32,
-    pub align: TextAlign,
-    pub color: Rgba32,
-    pub text: &'a str,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct TextStyle {
-    pub scale: f32,
-    pub align: TextAlign,
-    pub color: Rgba32,
-    pub shadow: bool,
-}
-
-impl Default for TextStyle {
-    fn default() -> Self {
-        Self {
-            scale: 1.0,
-            align: TextAlign::Left,
-            color: Rgba32::WHITE,
-            shadow: false,
-        }
-    }
-}
-
-fn measure_builtin_5x7(scale: f32, text: &str) -> (f32, f32) {
-    let step_x = 6.0 * scale;
-    let line_h = 10.0 * scale;
-    let mut max_w = 0.0f32;
-    let mut lines = 0.0f32;
-    for line in text.split('\n') {
-        let w = (line.len() as f32) * step_x;
-        if w > max_w {
-            max_w = w;
-        }
-        lines += 1.0;
-    }
-    (max_w, lines.max(1.0) * line_h)
 }

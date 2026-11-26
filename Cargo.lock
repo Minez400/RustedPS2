@@ -3023,6 +3023,8 @@ dependencies = [
  "ps2-engine",
  "ps2-formats",
  "ps2-gs",
+ "ps2-hal",
+ "ps2-io",
 ]
 
 [[package]]

@@ -1,5 +1,7 @@
-//! Interactive 3D PS2-Fidelity Viewport using exact `ps2-engine`/`ps2-vu` math,
-//! Gouraud lighting, optional 16-bit GS RGB555 preview, wireframe, and 3D XYZ gizmos.
+//! Interactive 3D PS2-Fidelity Viewport using `ps2-engine`/`ps2-vu` math, Gouraud shading,
+//! 16-bit GS RGB555 preview, `[W]/[E]/[R]` transform gizmos, and live telemetry safe-frame guide.
+
+pub mod gizmo;
 
 use eframe::egui::{self, Color32, Mesh, Pos2, Rect, Sense, Shape, Stroke, Vec2};
 use ps2_engine::camera::Camera;
@@ -7,6 +9,9 @@ use ps2_engine::light::{DirectionalLight, LightRig};
 use ps2_formats::Rgba32;
 use ps2_vu::math::{Mat4, Vec4};
 use studio_core::project::{EditorEntity, StudioProject};
+use studio_core::vram_model::simulate_vram_budget;
+
+use self::gizmo::{handle_and_draw_gizmo, project_pt, GizmoAxis, GizmoContext, TransformTool};
 
 const CUBE_VERTS: [[f32; 3]; 8] = [
     [-1.0, -1.0, 1.0],
@@ -28,13 +33,6 @@ const CUBE_QUADS: [([usize; 4], [f32; 3]); 6] = [
     ([4, 5, 1, 0], [0.0, -1.0, 0.0]),
 ];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GizmoAxis {
-    X,
-    Y,
-    Z,
-}
-
 pub struct ViewportState {
     pub yaw: f32,
     pub pitch: f32,
@@ -46,6 +44,7 @@ pub struct ViewportState {
     pub show_ntsc_safe_frame: bool,
     pub animate_preview: bool,
     pub anim_time: f32,
+    pub tool: TransformTool,
     pub active_gizmo_axis: Option<GizmoAxis>,
 }
 
@@ -62,28 +61,14 @@ impl Default for ViewportState {
             show_ntsc_safe_frame: true,
             animate_preview: true,
             anim_time: 0.0,
+            tool: TransformTool::Move,
             active_gizmo_axis: None,
         }
     }
 }
 
-fn project_pt(mvp: &Mat4, p: Vec4, rect: Rect) -> Option<(Pos2, f32)> {
-    let clip = mvp.mul_vec4(p);
-    if clip.w <= 0.15 {
-        return None;
-    }
-    let inv_w = 1.0 / clip.w;
-    let nx = clip.x * inv_w;
-    let ny = clip.y * inv_w;
-    let nz = clip.z * inv_w;
-    let sx = rect.left() + (nx * 0.5 + 0.5) * rect.width();
-    let sy = rect.top() + (0.5 - ny * 0.5) * rect.height();
-    Some((Pos2::new(sx, sy), nz))
-}
-
 fn quantize_ps2_16bit(c: Rgba32, enabled: bool) -> Color32 {
     if enabled {
-        // Simulate GS PSMCT16S 5-bit per channel quantization
         Color32::from_rgb(c.r & 0xF8, c.g & 0xF8, c.b & 0xF8)
     } else {
         Color32::from_rgb(c.r, c.g, c.b)
@@ -113,12 +98,31 @@ pub fn show_viewport(
     state: &mut ViewportState,
     project: &mut StudioProject,
     selected_entity: &mut Option<usize>,
+    clear_asset_preview: &mut bool,
 ) {
+    if !ui.ctx().wants_keyboard_input() {
+        ui.ctx().input(|i| {
+            if i.key_pressed(egui::Key::W) {
+                state.tool = TransformTool::Move;
+            } else if i.key_pressed(egui::Key::E) {
+                state.tool = TransformTool::Rotate;
+            } else if i.key_pressed(egui::Key::R) {
+                state.tool = TransformTool::Scale;
+            }
+        });
+    }
+
     ui.horizontal_wrapped(|ui| {
-        ui.toggle_value(&mut state.ps2_16bit_mode, "PS2 16-bit Fidelity");
+        for tool in [TransformTool::Move, TransformTool::Rotate, TransformTool::Scale] {
+            if ui.selectable_label(state.tool == tool, tool.label()).clicked() {
+                state.tool = tool;
+            }
+        }
+        ui.separator();
+        ui.toggle_value(&mut state.ps2_16bit_mode, "PS2 16-bit");
         ui.toggle_value(&mut state.wireframe, "Wireframe");
         ui.toggle_value(&mut state.show_grid, "Grid");
-        ui.toggle_value(&mut state.show_ntsc_safe_frame, "640x448 Guide");
+        ui.toggle_value(&mut state.show_ntsc_safe_frame, "Safe Frame");
         ui.toggle_value(&mut state.animate_preview, "Animate");
         if ui.button("Reset Cam").clicked() {
             state.yaw = 0.45;
@@ -126,8 +130,6 @@ pub fn show_viewport(
             state.distance = 7.5;
             state.target = [0.0; 3];
         }
-        ui.separator();
-        ui.weak("Drag: Orbit | Right-Drag: Pan | Scroll: Zoom | Click: Select");
     });
 
     if state.animate_preview {
@@ -149,67 +151,6 @@ pub fn show_viewport(
         (rect.width() / rect.height().max(1.0)).max(0.2),
     );
     let vp = cam.view_projection();
-
-    // Interactive 3D XYZ gizmo drag on selected entity (takes priority over orbit when grabbing an axis tip)
-    let mut gizmo_consumed_drag = false;
-    if let Some(sel_idx) = *selected_entity {
-        if let Some(ent_pos) = project.scene.entities.get(sel_idx).map(|e| e.position) {
-            let handles = gizmo_screen_handles(&vp, rect, ent_pos);
-            if response.drag_started_by(egui::PointerButton::Primary) {
-                if let Some(pointer) = response.interact_pointer_pos() {
-                    for &(axis, _, tip) in &handles {
-                        if tip.distance(pointer) <= 18.0 {
-                            state.active_gizmo_axis = Some(axis);
-                            project.push_undo_snapshot();
-                            break;
-                        }
-                    }
-                }
-            }
-            if let Some(axis) = state.active_gizmo_axis {
-                if response.dragged_by(egui::PointerButton::Primary) {
-                    gizmo_consumed_drag = true;
-                    let delta = response.drag_delta();
-                    if let Some((_, o_px, tip_px)) = handles.iter().find(|&&(a, _, _)| a == axis) {
-                        let screen_dir = *tip_px - *o_px;
-                        let len_sq = screen_dir.length_sq().max(16.0);
-                        let world_units = (delta.x * screen_dir.x + delta.y * screen_dir.y) / len_sq * 1.4;
-                        if let Some(ent) = project.scene.entities.get_mut(sel_idx) {
-                            match axis {
-                                GizmoAxis::X => ent.position[0] += world_units,
-                                GizmoAxis::Y => ent.position[1] += world_units,
-                                GizmoAxis::Z => ent.position[2] += world_units,
-                            }
-                        }
-                    }
-                } else {
-                    state.active_gizmo_axis = None;
-                }
-            }
-        }
-    }
-    if response.drag_stopped() {
-        state.active_gizmo_axis = None;
-    }
-
-    if !gizmo_consumed_drag && response.dragged_by(egui::PointerButton::Primary) {
-        let d = response.drag_delta();
-        state.yaw -= d.x * 0.008;
-        state.pitch = (state.pitch + d.y * 0.008).clamp(-1.35, 1.35);
-    }
-    if response.dragged_by(egui::PointerButton::Secondary) {
-        let d = response.drag_delta();
-        let right = [state.yaw.cos(), 0.0, -state.yaw.sin()];
-        state.target[0] -= right[0] * d.x * 0.012;
-        state.target[2] -= right[2] * d.x * 0.012;
-        state.target[1] += d.y * 0.012;
-    }
-    if response.hovered() {
-        let scroll = ui.input(|i| i.raw_scroll_delta.y);
-        if scroll.abs() > 0.01 {
-            state.distance = (state.distance - scroll * 0.01).clamp(2.2, 24.0);
-        }
-    }
 
     let bg = project.scene.clear_color;
     let painter = ui.painter_at(rect);
@@ -234,7 +175,6 @@ pub fn show_viewport(
         );
     }
 
-    // Collect depth-sorted quads across all visible entities
     struct DrawQuad {
         depth: f32,
         pts: [Pos2; 4],
@@ -256,7 +196,9 @@ pub fn show_viewport(
         let model = entity_model_matrix(ent, spin);
         let mvp = vp.mul_mat4(&model);
 
-        if let Some((center_px, _)) = project_pt(&vp, Vec4::point(ent.position[0], ent.position[1], ent.position[2]), rect) {
+        if let Some((center_px, _)) =
+            project_pt(&vp, Vec4::point(ent.position[0], ent.position[1], ent.position[2]), rect)
+        {
             screen_centers.push((idx, center_px));
         }
 
@@ -280,7 +222,6 @@ pub fn show_viewport(
             if !valid {
                 continue;
             }
-            // Screen-space CCW backface cull
             let cross = (pts[1].x - pts[0].x) * (pts[2].y - pts[0].y)
                 - (pts[1].y - pts[0].y) * (pts[2].x - pts[0].x);
             if cross > 0.0 {
@@ -299,9 +240,7 @@ pub fn show_viewport(
         }
     }
 
-    // Painter sort back-to-front (larger NDC Z is farther)
     quads.sort_by(|a, b| b.depth.total_cmp(&a.depth));
-
     for q in &quads {
         if !state.wireframe {
             let mut mesh = Mesh::default();
@@ -325,7 +264,45 @@ pub fn show_viewport(
         }
     }
 
-    // Click-to-select entity closest to cursor
+    let gizmo_consumed_drag = if let Some(sel_idx) = *selected_entity {
+        handle_and_draw_gizmo(
+            &painter,
+            GizmoContext {
+                vp: &vp,
+                rect,
+                response: &response,
+                selected_idx: sel_idx,
+            },
+            project,
+            state.tool,
+            &mut state.active_gizmo_axis,
+        )
+    } else {
+        false
+    };
+    if response.drag_stopped() {
+        state.active_gizmo_axis = None;
+    }
+
+    if !gizmo_consumed_drag && response.dragged_by(egui::PointerButton::Primary) {
+        let d = response.drag_delta();
+        state.yaw -= d.x * 0.008;
+        state.pitch = (state.pitch + d.y * 0.008).clamp(-1.35, 1.35);
+    }
+    if response.dragged_by(egui::PointerButton::Secondary) {
+        let d = response.drag_delta();
+        let right = [state.yaw.cos(), 0.0, -state.yaw.sin()];
+        state.target[0] -= right[0] * d.x * 0.012;
+        state.target[2] -= right[2] * d.x * 0.012;
+        state.target[1] += d.y * 0.012;
+    }
+    if response.hovered() {
+        let scroll = ui.input(|i| i.raw_scroll_delta.y);
+        if scroll.abs() > 0.01 {
+            state.distance = (state.distance - scroll * 0.01).clamp(2.2, 24.0);
+        }
+    }
+
     if response.clicked() {
         if let Some(click_pos) = response.interact_pointer_pos() {
             let mut best: Option<(usize, f32)> = None;
@@ -337,20 +314,14 @@ pub fn show_viewport(
             }
             if let Some((idx, _)) = best {
                 *selected_entity = Some(idx);
+                *clear_asset_preview = true;
             }
         }
     }
 
-    // Draw 3D XYZ Transform Gizmo on selected entity
-    if let Some(sel_idx) = *selected_entity {
-        if let Some(ent) = project.scene.entities.get(sel_idx) {
-            draw_xyz_gizmo(&painter, &vp, rect, ent.position, state.active_gizmo_axis);
-        }
-    }
-
-    // Optional 640x448 NTSC aspect-ratio safe frame overlay
     if state.show_ntsc_safe_frame {
-        let target_aspect = 640.0 / 448.0;
+        let (res_w, res_h) = project.settings.default_resolution.dimensions();
+        let target_aspect = (res_w as f32) / (res_h.max(1) as f32);
         let w = (rect.height() * 0.92 * target_aspect).min(rect.width() * 0.94);
         let h = w / target_aspect;
         let guide = Rect::from_center_size(rect.center(), Vec2::new(w, h));
@@ -360,16 +331,21 @@ pub fn show_viewport(
             Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(80, 190, 255, 100)),
             egui::StrokeKind::Inside,
         );
+        let vram_rep = simulate_vram_budget(res_w, res_h, project.framebuffer_16bit, &project.vram_textures);
         painter.text(
             guide.left_top() + Vec2::new(6.0, 4.0),
             egui::Align2::LEFT_TOP,
             format!(
-                "PS2 NTSC 640x448 | {} Entities | {}",
-                project.scene.entities.len(),
-                if state.ps2_16bit_mode { "PSMCT16S Preview" } else { "PSMCT32 Preview" }
+                "PS2 {}x{} | {} | Tool: {} | VRAM Free: {} KB | Entities: {}",
+                res_w,
+                res_h,
+                if state.ps2_16bit_mode { "PSMCT16S" } else { "PSMCT32" },
+                state.tool.label(),
+                vram_rep.free_bytes / 1024,
+                project.scene.entities.len()
             ),
             egui::FontId::monospace(11.0),
-            Color32::from_rgba_unmultiplied(150, 220, 255, 190),
+            Color32::from_rgba_unmultiplied(155, 225, 255, 200),
         );
     }
 }
@@ -390,52 +366,5 @@ fn draw_floor_grid(painter: &egui::Painter, vp: &Mat4, rect: Rect) {
         ) {
             painter.line_segment([a, b], grid_stroke);
         }
-    }
-}
-
-fn gizmo_screen_handles(vp: &Mat4, rect: Rect, origin: [f32; 3]) -> Vec<(GizmoAxis, Pos2, Pos2)> {
-    let o = Vec4::point(origin[0], origin[1], origin[2]);
-    let Some((o_px, _)) = project_pt(vp, o, rect) else {
-        return Vec::new();
-    };
-    let ends = [
-        (GizmoAxis::X, Vec4::point(origin[0] + 1.4, origin[1], origin[2])),
-        (GizmoAxis::Y, Vec4::point(origin[0], origin[1] + 1.4, origin[2])),
-        (GizmoAxis::Z, Vec4::point(origin[0], origin[1], origin[2] + 1.4)),
-    ];
-    let mut out = Vec::with_capacity(3);
-    for (axis, end) in ends {
-        if let Some((e_px, _)) = project_pt(vp, end, rect) {
-            out.push((axis, o_px, e_px));
-        }
-    }
-    out
-}
-
-fn draw_xyz_gizmo(
-    painter: &egui::Painter,
-    vp: &Mat4,
-    rect: Rect,
-    origin: [f32; 3],
-    active: Option<GizmoAxis>,
-) {
-    for (axis, o_px, e_px) in gizmo_screen_handles(vp, rect, origin) {
-        let (base_color, label) = match axis {
-            GizmoAxis::X => (Color32::from_rgb(255, 80, 80), "X"),
-            GizmoAxis::Y => (Color32::from_rgb(80, 235, 110), "Y"),
-            GizmoAxis::Z => (Color32::from_rgb(80, 165, 255), "Z"),
-        };
-        let is_active = active == Some(axis);
-        let width = if is_active { 4.0_f32 } else { 2.5_f32 };
-        let radius = if is_active { 6.5_f32 } else { 4.5_f32 };
-        painter.line_segment([o_px, e_px], Stroke::new(width, base_color));
-        painter.circle_filled(e_px, radius, base_color);
-        painter.text(
-            e_px + Vec2::new(7.0, -7.0),
-            egui::Align2::LEFT_CENTER,
-            label,
-            egui::FontId::monospace(11.0),
-            base_color,
-        );
     }
 }
