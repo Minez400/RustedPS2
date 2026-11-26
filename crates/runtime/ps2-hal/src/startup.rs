@@ -40,9 +40,23 @@ _start:
     nop
     move    $29, $2
 
-    # SetupHeap(heap_start=__heap_start, heap_size=__heap_size)
+    # Query total physical EE RDRAM via GetMemorySize (0x7F): 32 MB or 128 MB (DevKit / PCSX2)
+    addiu   $3, $0, 0x7F
+    syscall 0
+    nop
+    li      $8, 0x02000000
+    sltu    $9, $2, $8
+    beq     $9, $0, 3f
+    nop
+    move    $2, $8
+3:
+    la      $6, __stack_size
+    addiu   $7, $2, -0x100
+    subu    $7, $7, $6
     la      $4, __heap_start
-    la      $5, __heap_size
+    subu    $5, $7, $4
+
+    # SetupHeap(heap_start=__heap_start, heap_size=computed_above)
     addiu   $3, $0, 0x3D
     syscall 0
     nop

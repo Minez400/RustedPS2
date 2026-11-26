@@ -1,7 +1,7 @@
 //! Unified hardware memory telemetry (EE Main RAM, GS VRAM, SPU2 RAM, Scratchpad).
 
 use ps2_gs::vram::{VramAllocator, GS_VRAM_BLOCK_BYTES, GS_VRAM_BYTES};
-use ps2_hal::mem::{EeMemoryLayout, EE_MAIN_RAM_BYTES, EE_SCRATCHPAD_BYTES};
+use ps2_hal::mem::{EeMemoryLayout, EE_SCRATCHPAD_BYTES};
 use ps2_io::spu2::{Spu2Manager, SPU2_RAM_TOTAL_BYTES};
 
 /// Snapshot of live PlayStation 2 memory capacities and free headroom across all subsystems.
@@ -36,7 +36,7 @@ impl MemoryStats {
         let vram_used_bytes = (vu.used_blocks as u32) * (GS_VRAM_BLOCK_BYTES as u32);
         let vram_pinned_bytes = (vu.pinned_blocks as u32) * (GS_VRAM_BLOCK_BYTES as u32);
         Self {
-            ee_total_bytes: EE_MAIN_RAM_BYTES,
+            ee_total_bytes: ee.total_ram_bytes,
             ee_static_bytes: ee.static_used_bytes(),
             ee_heap_free_bytes: ee.heap_free_bytes(dynamic_ee_used),
             ee_stack_used_bytes: ee.stack_used_bytes(),
@@ -51,6 +51,16 @@ impl MemoryStats {
             scratchpad_total_bytes: EE_SCRATCHPAD_BYTES,
             scratchpad_used_bytes: scratchpad_used.min(EE_SCRATCHPAD_BYTES),
         }
+    }
+
+    #[inline]
+    pub const fn ee_total_kb(&self) -> usize {
+        self.ee_total_bytes / 1024
+    }
+
+    #[inline]
+    pub fn ee_total_mb(&self) -> f32 {
+        (self.ee_total_bytes as f32) / (1024.0 * 1024.0)
     }
 
     #[inline]

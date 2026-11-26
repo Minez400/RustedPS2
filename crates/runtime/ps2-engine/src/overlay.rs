@@ -60,8 +60,9 @@ pub fn draw_debug_overlay_flushed<const N: usize>(
         info.fps.ee_cpu_percent
     ));
     let line2 = format_stack::<96>(format_args!(
-        "EE Free: {} KB | VRAM: {} KB | Ent: {}",
+        "EE Free: {} KB ({:.0}MB) | VRAM: {} KB | Ent: {}",
         info.mem.ee_free_kb(),
+        info.mem.ee_total_mb(),
         info.mem.vram_free_kb(),
         info.alive_entities
     ));

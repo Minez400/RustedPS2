@@ -40,10 +40,11 @@ fn main() {
             16,
             sh.saturating_sub(24),
             CYAN,
-            "{} | {:.1} FPS | RAM Livre: {} KB | VRAM: {} KB",
+            "{} | {:.1} FPS | RAM: {}/{} MB | VRAM: {} KB",
             resolution_name(),
             fps(),
-            free_ram_kb(),
+            free_ram_kb() / 1024,
+            total_ram_mb() as u32,
             free_vram_kb()
         );
     }

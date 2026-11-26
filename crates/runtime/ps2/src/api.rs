@@ -224,6 +224,21 @@ pub fn free_ram_mb() -> f32 {
 }
 
 #[inline]
+pub fn total_ram_bytes() -> usize {
+    memory_stats().ee_total_bytes
+}
+
+#[inline]
+pub fn total_ram_kb() -> usize {
+    memory_stats().ee_total_kb()
+}
+
+#[inline]
+pub fn total_ram_mb() -> f32 {
+    memory_stats().ee_total_mb()
+}
+
+#[inline]
 pub fn free_vram_bytes() -> u32 {
     memory_stats().vram_free_bytes
 }

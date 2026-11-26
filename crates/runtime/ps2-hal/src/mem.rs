@@ -5,9 +5,16 @@
 //! on MIPS hardware without any heap allocation.
 
 pub const EE_MAIN_RAM_BYTES: usize = 32 * 1024 * 1024;
+pub const EE_DEVKIT_RAM_BYTES: usize = 128 * 1024 * 1024;
 pub const EE_USER_RAM_BASE: usize = 0x0010_0000;
 pub const EE_SCRATCHPAD_BYTES: usize = 16 * 1024;
 pub const EE_SCRATCHPAD_BASE: usize = 0x7000_0000;
+
+/// Returns detected physical EE Main RAM in bytes (`32 MB` retail or `128 MB` DevKit / PCSX2).
+#[inline]
+pub fn detected_ee_ram_bytes() -> usize {
+    crate::syscall::get_memory_size()
+}
 
 /// Exact snapshot of Emotion Engine RAM regions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,6 +24,7 @@ pub struct EeMemoryLayout {
     pub stack_base: usize,
     pub stack_top: usize,
     pub stack_ptr: usize,
+    pub total_ram_bytes: usize,
 }
 
 impl EeMemoryLayout {
@@ -29,16 +37,49 @@ impl EeMemoryLayout {
         stack_top: usize,
         stack_ptr: usize,
     ) -> Self {
+        let inferred = stack_top.saturating_add(0x100);
+        let total_ram_bytes = if inferred > EE_MAIN_RAM_BYTES {
+            inferred
+        } else {
+            EE_MAIN_RAM_BYTES
+        };
         Self {
             bss_end,
             heap_start,
             stack_base,
             stack_top,
             stack_ptr,
+            total_ram_bytes,
         }
     }
 
-    /// Reads the live EE linker boundaries and current stack pointer (`$sp`).
+    /// Builds a dynamically sized EE layout from linker heap/stack size plus runtime RAM capacity.
+    #[inline]
+    pub const fn from_detected_ram(
+        bss_end: usize,
+        heap_start: usize,
+        stack_size: usize,
+        total_ram_bytes: usize,
+        stack_ptr: usize,
+    ) -> Self {
+        let total = if total_ram_bytes >= EE_MAIN_RAM_BYTES {
+            total_ram_bytes
+        } else {
+            EE_MAIN_RAM_BYTES
+        };
+        let stack_top = total.saturating_sub(0x100);
+        let stack_base = stack_top.saturating_sub(stack_size);
+        Self {
+            bss_end,
+            heap_start,
+            stack_base,
+            stack_top,
+            stack_ptr,
+            total_ram_bytes: total,
+        }
+    }
+
+    /// Reads the live EE linker boundaries, runtime `GetMemorySize()` (`0x7F`), and `$sp` (`$29`).
     #[inline]
     pub fn current() -> Self {
         #[cfg(target_arch = "mips")]
@@ -51,18 +92,20 @@ impl EeMemoryLayout {
             }
             let bss_end = core::ptr::addr_of!(__bss_end) as usize;
             let heap_start = core::ptr::addr_of!(__heap_start) as usize;
-            let stack_base = core::ptr::addr_of!(__stack_base) as usize;
-            let stack_top = core::ptr::addr_of!(__stack_top) as usize;
+            let link_stack_base = core::ptr::addr_of!(__stack_base) as usize;
+            let link_stack_top = core::ptr::addr_of!(__stack_top) as usize;
+            let stack_size = link_stack_top.saturating_sub(link_stack_base);
+            let total_ram = detected_ee_ram_bytes();
             let stack_ptr = read_stack_pointer();
-            Self::from_raw_bounds(bss_end, heap_start, stack_base, stack_top, stack_ptr)
+            Self::from_detected_ram(bss_end, heap_start, stack_size, total_ram, stack_ptr)
         }
         #[cfg(not(target_arch = "mips"))]
         {
-            let stack_top = 0x01FF_FF00usize;
+            let total_ram = detected_ee_ram_bytes();
             let stack_size = 0x0004_0000usize;
-            let stack_base = stack_top - stack_size;
             let bss_end = EE_USER_RAM_BASE + 256 * 1024;
-            Self::from_raw_bounds(bss_end, bss_end, stack_base, stack_top, stack_top - 4096)
+            let stack_top = total_ram - 0x100;
+            Self::from_detected_ram(bss_end, bss_end, stack_size, total_ram, stack_top - 4096)
         }
     }
 

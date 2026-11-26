@@ -9,7 +9,8 @@ pub use crate::api::{
     memory_stats, move_by, next_frame, on_layer, pad, play_sound, resolution, resolution_name,
     rgb, rgba, rotate, screen_size, set_16bit_color, set_camera, set_clear_color,
     set_collision_mask, set_entity_layer, set_layer, set_layer_visible, set_pos, set_resolution,
-    show_debug, sin, spawn_colored_cube, spawn_cube, try_load_font, try_load_image,
+    show_debug, sin, spawn_colored_cube, spawn_cube, total_ram_bytes, total_ram_kb, total_ram_mb,
+    try_load_font, try_load_image,
     try_load_model, try_load_sound, try_set_resolution, try_spawn_cube, update_menu, Btn,
     PadHandle, Res, BLACK, BLUE, CYAN, GRAY, GREEN, MAGENTA, RED, WHITE, YELLOW,
 };
