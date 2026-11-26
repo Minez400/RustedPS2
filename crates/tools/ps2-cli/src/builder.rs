@@ -2,6 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command as ProcessCommand;
 
+use ps2_cooker::pipeline::{cook_project_assets, PipelineOptions};
 use ps2_elf_check::{
     legalize_r5900_elf_in_place, verify_elf_bytes, LegalizeStats, VerificationReport,
 };
@@ -105,6 +106,11 @@ pub fn build_and_verify(manifest: &Path, release: bool) -> Result<BuildArtifact,
     let pkg_name = parse_package_name_from_cargo_toml(&toml_text)
         .ok_or_else(|| format!("could not find [package] name in '{}'", manifest_abs.display()))?;
     let target_spec = locate_target_spec(&manifest_abs)?;
+    if let Some(project_dir) = manifest_abs.parent() {
+        if project_dir.join("assets").is_dir() {
+            cook_project_assets(project_dir, PipelineOptions::default())?;
+        }
+    }
 
     let mut cmd = ProcessCommand::new("cargo");
     cmd.arg("+nightly")

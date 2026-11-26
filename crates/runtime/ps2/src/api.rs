@@ -1,12 +1,12 @@
 //! Ultra-ergonomic free-function API exposed via `ps2::prelude::*`.
 
 use ps2_engine::app::{EngineError, ResolutionReport};
-use ps2_engine::custom_font::FontHandle;
+use ps2_engine::custom_font::{FontError, FontHandle};
 use ps2_engine::ecs::EntityId;
 use ps2_engine::scene::SceneId;
 use ps2_engine::sprite::SpriteParams;
 use ps2_engine::telemetry::MemoryStats;
-use ps2_engine::texture::TextureHandle;
+use ps2_engine::texture::{TextureError, TextureHandle};
 use ps2_formats::Rgba32;
 use ps2_hal::gs_priv::Resolution;
 use ps2_hal::timer::FpsSnapshot;
@@ -309,7 +309,29 @@ pub fn show_debug() {
     rt::with_app(|app| app.debug_overlay());
 }
 
-// --- 2D Images & Sprites ---
+// --- 2D Images, Sprites & Fonts ---
+
+/// Loads a cooked PNG/image by relative path under `assets/` (falls back cleanly if missing).
+#[inline]
+pub fn load_image(path: &str) -> TextureHandle {
+    try_load_image(path).unwrap_or(TextureHandle(u16::MAX))
+}
+
+#[inline]
+pub fn try_load_image(path: &str) -> Result<TextureHandle, TextureError> {
+    rt::with_app(|app| app.load_texture(path))
+}
+
+/// Loads a cooked `.ttf`/`.otf` font by relative path under `assets/` (falls back to 5x7 font).
+#[inline]
+pub fn load_font(path: &str) -> FontHandle {
+    try_load_font(path).unwrap_or(FontHandle::DEFAULT)
+}
+
+#[inline]
+pub fn try_load_font(path: &str) -> Result<FontHandle, FontError> {
+    rt::with_app(|app| app.load_font(path))
+}
 
 #[inline]
 pub fn draw_image(tex: TextureHandle, x: f32, y: f32) {

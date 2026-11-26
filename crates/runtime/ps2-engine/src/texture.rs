@@ -80,6 +80,14 @@ pub fn csm1_permute_clut_256(src_linear: &[u32; 256], dst_csm1: &mut [u32; 256])
     }
 }
 
+/// Descriptor captured prior to VRAM reset so `.rpak` textures reload into identical handle slots.
+#[derive(Clone, Copy, Debug)]
+pub struct TextureReloadEntry {
+    pub slot_idx: usize,
+    pub hash: u64,
+    pub pinned: bool,
+}
+
 /// Fixed-capacity VRAM texture cache avoiding duplicate uploads and tracking pinned HUD slots.
 pub struct TextureCache<const MAX: usize> {
     slots: [TextureSlot; MAX],
@@ -163,6 +171,24 @@ impl<const MAX: usize> TextureCache<MAX> {
         }
     }
 
+    /// Captures active slots before a VRAM display reset so `.rpak`-backed textures reload in place.
+    pub fn snapshot_active(&self, out: &mut [TextureReloadEntry; MAX]) -> usize {
+        let mut count = 0usize;
+        let mut i = 0usize;
+        while i < MAX {
+            if self.slots[i].valid {
+                out[count] = TextureReloadEntry {
+                    slot_idx: i,
+                    hash: self.slots[i].hash,
+                    pinned: self.slots[i].info.pinned,
+                };
+                count += 1;
+            }
+            i += 1;
+        }
+        count
+    }
+
     /// Parses a cooked `.ps2tex` slice, allocates GS VRAM + CLUT, uploads via DMA PATH3 on PS2,
     /// and caches the resulting handle under `name_hash`.
     pub fn load_ps2tex_bytes(
@@ -191,7 +217,24 @@ impl<const MAX: usize> TextureCache<MAX> {
         if let Some(existing) = self.find_by_hash(hash) {
             return Ok(existing);
         }
+        let free_slot = (0..MAX)
+            .find(|&idx| !self.slots[idx].valid)
+            .ok_or(TextureError::CacheFull)?;
+        self.load_ps2tex_into_slot(free_slot, hash, bytes, pinned, vram, clut_staging)
+    }
 
+    pub fn load_ps2tex_into_slot(
+        &mut self,
+        slot_idx: usize,
+        hash: u64,
+        bytes: &[u8],
+        pinned: bool,
+        vram: &mut VramAllocator,
+        clut_staging: &mut Align16<[u32; 256]>,
+    ) -> Result<TextureHandle, TextureError> {
+        if slot_idx >= MAX {
+            return Err(TextureError::CacheFull);
+        }
         let hdr = Ps2TexHeader::from_le_bytes(bytes)?;
         let tw = log2_pow2(hdr.width).ok_or(TextureError::UnsupportedDimensions)?;
         let th = log2_pow2(hdr.height).ok_or(TextureError::UnsupportedDimensions)?;
@@ -214,10 +257,6 @@ impl<const MAX: usize> TextureCache<MAX> {
         if bytes.len() < payload_end {
             return Err(TextureError::InvalidFormat);
         }
-
-        let free_slot = (0..MAX)
-            .find(|&idx| !self.slots[idx].valid)
-            .ok_or(TextureError::CacheFull)?;
 
         let tex_alloc = vram
             .alloc_texture(hdr.width, hdr.height, hdr.psm)
@@ -284,7 +323,7 @@ impl<const MAX: usize> TextureCache<MAX> {
         }
         .encode();
 
-        self.slots[free_slot] = TextureSlot {
+        self.slots[slot_idx] = TextureSlot {
             hash,
             info: TextureInfo {
                 padded_w: hdr.width,
@@ -301,7 +340,7 @@ impl<const MAX: usize> TextureCache<MAX> {
             valid: true,
         };
 
-        Ok(TextureHandle(free_slot as u16))
+        Ok(TextureHandle(slot_idx as u16))
     }
 }
 

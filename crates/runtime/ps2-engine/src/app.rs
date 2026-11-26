@@ -5,7 +5,7 @@
 
 use core::fmt::Arguments;
 
-use ps2_formats::{fnv1a_64, Align16, PixelStorageMode, Qword, Rgba32};
+use ps2_formats::{fnv1a_64, Align16, AssetKind, PixelStorageMode, Qword, Rgba32};
 use ps2_gs::render::GsDoubleBuffer;
 use ps2_gs::swizzle::log2_pow2;
 use ps2_gs::tex_regs::{Tex0Config, TexFunction};
@@ -17,9 +17,11 @@ use ps2_io::pad::PadState;
 use ps2_io::spu2::Spu2Manager;
 use ps2_vu::math::Vec4;
 
+use crate::asset_loader::lookup_asset_by_hash;
 use crate::camera::Camera;
 use crate::custom_font::{
-    FontCache, FontDrawDesc, FontError, FontHandle, TextAlign, TextStyle, MAX_FONT_SLOTS,
+    FontCache, FontDrawDesc, FontError, FontHandle, FontReloadEntry, FontSlotTarget, TextAlign,
+    TextStyle, MAX_FONT_SLOTS,
 };
 use crate::ecs::{EntityId, MeshComponent, World};
 use crate::fmt_stack::{format_stack, StackWriter};
@@ -28,7 +30,7 @@ use crate::overlay::{draw_debug_overlay, OverlayFrameInfo, MAX_DEBUG_LINES};
 use crate::scene::{SceneId, SceneManager};
 use crate::sprite::{emit_nine_slice, emit_sprite_quad, NineSliceRect, SpriteParams};
 use crate::telemetry::MemoryStats;
-use crate::texture::{TextureCache, TextureError, TextureHandle, TextureInfo};
+use crate::texture::{TextureCache, TextureError, TextureHandle, TextureInfo, TextureReloadEntry};
 use crate::ui::UiContext;
 use crate::world_renderer::{
     emit_frame_begin, generate_default_cube_tile, render_world_3d, FrameTargetDesc,
@@ -452,6 +454,20 @@ impl Ps2App {
         depth: FramebufferDepth,
         flicker_filter: bool,
     ) -> Result<ResolutionReport, EngineError> {
+        let mut tex_snap = [TextureReloadEntry {
+            slot_idx: 0,
+            hash: 0,
+            pinned: false,
+        }; 32];
+        let tex_count = self.textures.snapshot_active(&mut tex_snap);
+        let mut font_snap = [FontReloadEntry {
+            slot_idx: 0,
+            hash: 0,
+            tex_slot_idx: 0,
+            pinned: false,
+        }; MAX_FONT_SLOTS];
+        let font_count = self.fonts.snapshot_active(&self.textures, &mut font_snap);
+
         let layout: DisplayVramLayout =
             self.db
                 .reconfigure_layout(&mut self.vram, res, depth, flicker_filter)?;
@@ -468,6 +484,7 @@ impl Ps2App {
             self.textures.clear_all();
             self.fonts.clear_all();
             self.upload_builtin_system_textures();
+            self.reload_rpak_assets(&tex_snap[..tex_count], &font_snap[..font_count]);
         }
 
         #[cfg(target_arch = "mips")]
@@ -572,6 +589,89 @@ impl Ps2App {
             self.ui.begin_overlay(&mut self.pkt);
             self.overlay_started = true;
         }
+    }
+
+    fn reload_rpak_assets(
+        &mut self,
+        tex_snap: &[TextureReloadEntry],
+        font_snap: &[FontReloadEntry],
+    ) {
+        let Some(rpak) = self.rpak_bytes else {
+            return;
+        };
+        for entry in tex_snap {
+            let owned_by_font = font_snap
+                .iter()
+                .any(|f| f.tex_slot_idx == entry.slot_idx);
+            if owned_by_font {
+                continue;
+            }
+            if let Ok((bytes, _)) =
+                lookup_asset_by_hash(Some(rpak), entry.hash, Some(AssetKind::Texture))
+            {
+                let _ = self.textures.load_ps2tex_into_slot(
+                    entry.slot_idx,
+                    entry.hash,
+                    bytes,
+                    entry.pinned,
+                    &mut self.vram,
+                    &mut self.staging.cube_clut,
+                );
+            }
+        }
+        for fentry in font_snap {
+            if let Ok((bytes, _)) =
+                lookup_asset_by_hash(Some(rpak), fentry.hash, Some(AssetKind::Font))
+            {
+                let _ = self.fonts.load_ps2font_into_slots(
+                    FontSlotTarget {
+                        slot_idx: fentry.slot_idx,
+                        tex_slot_override: Some(fentry.tex_slot_idx),
+                        hash: fentry.hash,
+                        pinned: fentry.pinned,
+                    },
+                    bytes,
+                    &mut self.textures,
+                    &mut self.vram,
+                    &mut self.staging.cube_clut,
+                );
+            }
+        }
+    }
+
+    /// Loads a pre-cooked `.ps2tex` image by virtual path (e.g. `"logo.png"`) from mounted `.rpak`.
+    pub fn load_texture(&mut self, name: &str) -> Result<TextureHandle, TextureError> {
+        let hash = fnv1a_64(name);
+        if let Some(existing) = self.textures.find_by_hash(hash) {
+            return Ok(existing);
+        }
+        let (bytes, _) = lookup_asset_by_hash(self.rpak_bytes, hash, Some(AssetKind::Texture))
+            .map_err(|_| TextureError::NotFound)?;
+        self.textures.load_ps2tex_by_hash(
+            hash,
+            bytes,
+            false,
+            &mut self.vram,
+            &mut self.staging.cube_clut,
+        )
+    }
+
+    /// Loads a pre-cooked `.ps2font` by virtual path (e.g. `"pixel.ttf"`) from mounted `.rpak`.
+    pub fn load_font(&mut self, name: &str) -> Result<FontHandle, FontError> {
+        let hash = fnv1a_64(name);
+        if let Some(existing) = self.fonts.find_by_hash(hash) {
+            return Ok(existing);
+        }
+        let (bytes, _) = lookup_asset_by_hash(self.rpak_bytes, hash, Some(AssetKind::Font))
+            .map_err(|_| FontError::NotFound)?;
+        self.fonts.load_ps2font_by_hash(
+            hash,
+            bytes,
+            true,
+            &mut self.textures,
+            &mut self.vram,
+            &mut self.staging.cube_clut,
+        )
     }
 
     pub fn load_texture_bytes(&mut self, name: &str, ps2tex_bytes: &[u8]) -> Result<TextureHandle, TextureError> {

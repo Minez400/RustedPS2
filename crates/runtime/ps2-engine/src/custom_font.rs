@@ -32,7 +32,16 @@ pub enum FontError {
     InvalidFormat,
     CacheFull,
     TooManyGlyphs,
+    NotFound,
     Texture(TextureError),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct FontReloadEntry {
+    pub slot_idx: usize,
+    pub hash: u64,
+    pub tex_slot_idx: usize,
+    pub pinned: bool,
 }
 
 impl From<TextureError> for FontError {
@@ -120,6 +129,33 @@ impl<const SLOTS: usize> FontCache<SLOTS> {
         }
     }
 
+    pub fn snapshot_active<const TEX_MAX: usize>(
+        &self,
+        textures: &TextureCache<TEX_MAX>,
+        out: &mut [FontReloadEntry; SLOTS],
+    ) -> usize {
+        let mut count = 0usize;
+        let mut i = 0usize;
+        while i < SLOTS {
+            if self.slots[i].valid {
+                let tex_idx = self.slots[i].tex.0 as usize;
+                let pinned = textures
+                    .get(self.slots[i].tex)
+                    .map(|info| info.pinned)
+                    .unwrap_or(false);
+                out[count] = FontReloadEntry {
+                    slot_idx: i,
+                    hash: self.slots[i].hash,
+                    tex_slot_idx: tex_idx,
+                    pinned,
+                };
+                count += 1;
+            }
+            i += 1;
+        }
+        count
+    }
+
     pub fn find_by_hash(&self, hash: u64) -> Option<FontHandle> {
         let mut i = 0;
         while i < SLOTS {
@@ -156,25 +192,61 @@ impl<const SLOTS: usize> FontCache<SLOTS> {
         if let Some(existing) = self.find_by_hash(hash) {
             return Ok(existing);
         }
+        let free_idx = (0..SLOTS)
+            .find(|&idx| !self.slots[idx].valid)
+            .ok_or(FontError::CacheFull)?;
+        self.load_ps2font_into_slots(
+            FontSlotTarget {
+                slot_idx: free_idx,
+                tex_slot_override: None,
+                hash,
+                pinned,
+            },
+            bytes,
+            textures,
+            vram,
+            clut_staging,
+        )
+    }
+
+    pub fn load_ps2font_into_slots<const TEX_MAX: usize>(
+        &mut self,
+        target: FontSlotTarget,
+        bytes: &[u8],
+        textures: &mut TextureCache<TEX_MAX>,
+        vram: &mut VramAllocator,
+        clut_staging: &mut Align16<[u32; 256]>,
+    ) -> Result<FontHandle, FontError> {
+        if target.slot_idx >= SLOTS {
+            return Err(FontError::CacheFull);
+        }
         let view = Ps2FontView::parse(bytes).map_err(|_| FontError::InvalidFormat)?;
         let count = view.header.glyph_count as usize;
         if count > MAX_GLYPHS_PER_FONT {
             return Err(FontError::TooManyGlyphs);
         }
-        let free_idx = (0..SLOTS)
-            .find(|&idx| !self.slots[idx].valid)
-            .ok_or(FontError::CacheFull)?;
 
-        let tex = textures.load_ps2tex_by_hash(
-            hash ^ 0x464F_4E54_5F54_4558,
-            view.tex_bytes(),
-            pinned,
-            vram,
-            clut_staging,
-        )?;
+        let tex_hash = target.hash ^ 0x464F_4E54_5F54_4558;
+        let tex = match target.tex_slot_override {
+            Some(tex_slot) => textures.load_ps2tex_into_slot(
+                tex_slot,
+                tex_hash,
+                view.tex_bytes(),
+                target.pinned,
+                vram,
+                clut_staging,
+            )?,
+            None => textures.load_ps2tex_by_hash(
+                tex_hash,
+                view.tex_bytes(),
+                target.pinned,
+                vram,
+                clut_staging,
+            )?,
+        };
 
-        let slot = &mut self.slots[free_idx];
-        slot.hash = hash;
+        let slot = &mut self.slots[target.slot_idx];
+        slot.hash = target.hash;
         slot.header = view.header;
         slot.tex = tex;
         slot.glyph_len = count;
@@ -184,7 +256,7 @@ impl<const SLOTS: usize> FontCache<SLOTS> {
             i += 1;
         }
         slot.valid = true;
-        Ok(FontHandle(free_idx as u16))
+        Ok(FontHandle(target.slot_idx as u16))
     }
 
     pub fn measure(&self, handle: FontHandle, scale: f32, text: &str) -> (f32, f32) {
@@ -330,6 +402,14 @@ impl<const SLOTS: usize> FontCache<SLOTS> {
         }
         w
     }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct FontSlotTarget {
+    pub slot_idx: usize,
+    pub tex_slot_override: Option<usize>,
+    pub hash: u64,
+    pub pinned: bool,
 }
 
 impl<const SLOTS: usize> Default for FontCache<SLOTS> {

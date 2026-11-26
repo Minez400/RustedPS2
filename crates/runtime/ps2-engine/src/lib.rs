@@ -1,6 +1,7 @@
 #![no_std]
 
 pub mod app;
+pub mod asset_loader;
 pub mod camera;
 pub mod collision;
 pub mod custom_font;
