@@ -50,3 +50,43 @@ fn facade_loop_telemetry_resolution_and_text_macro_work_on_host() {
     assert!(saw_res_change);
     assert!(free_ram > 20 * 1024);
 }
+
+#[test]
+fn facade_layers_and_on_layer_sort_and_toggle_cleanly_on_host() {
+    ps2::__rt::run_headless_frames(AppConfig::default(), 2, || {
+        enable_layers(true);
+        assert!(layers_enabled());
+
+        let actor = spawn_cube([0.0, 0.0, 0.0], 1.0);
+        let prop = spawn_colored_cube([2.0, 0.0, 0.0], 1.0, CYAN);
+        set_entity_layer(actor, Layer::Actors);
+        set_entity_layer(prop, Layer::World3d);
+        assert_eq!(entity_layer(actor), Layer::Actors);
+        assert_eq!(entity_layer(prop), Layer::World3d);
+
+        set_collision_mask(actor, Layer::World3d.bit());
+        set_collision_mask(prop, Layer::Actors.bit());
+        assert!(entities_collide_layers(actor, prop));
+
+        set_collision_mask(actor, Layer::Effects.bit());
+        assert!(!entities_collide_layers(actor, prop));
+
+        while next_frame() {
+            set_layer(Layer::HudMid);
+            on_layer(Layer::Background, || {
+                assert_eq!(current_layer(), Layer::Background);
+                draw_rect(0.0, 0.0, 640.0, 448.0, rgb(12, 18, 32));
+            });
+            assert_eq!(current_layer(), Layer::HudMid);
+
+            on_layer(Layer::HudFront, || {
+                text_center!(320, 40, YELLOW, "Camada Frontal");
+            });
+
+            set_layer_visible(Layer::Effects, false);
+            assert!(!is_layer_visible(Layer::Effects));
+            draw_scene();
+            show_debug();
+        }
+    });
+}

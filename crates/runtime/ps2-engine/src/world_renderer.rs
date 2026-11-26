@@ -198,6 +198,19 @@ pub fn render_world_3d<const MAX: usize, const N: usize>(
     cam: &Camera,
     ui: &UiContext,
     pass: WorldPassDesc,
+    flush_if_needed: impl FnMut(&mut GifPacket<N>),
+) {
+    render_world_3d_layer(pkt, world, cam, ui, pass, None, flush_if_needed);
+}
+
+/// Renders visible entities in `world` matching `target_layer` (`None` renders all visible layers).
+pub fn render_world_3d_layer<const MAX: usize, const N: usize>(
+    pkt: &mut GifPacket<N>,
+    world: &World<MAX>,
+    cam: &Camera,
+    ui: &UiContext,
+    pass: WorldPassDesc,
+    target_layer: Option<u8>,
     mut flush_if_needed: impl FnMut(&mut GifPacket<N>),
 ) {
     let z_gequal = GsTestConfig {
@@ -218,7 +231,12 @@ pub fn render_world_3d<const MAX: usize, const N: usize>(
     let view = cam.view_matrix();
     let frustum = cam.frustum();
 
-    world.for_each_renderable(|id, pos, radius, mesh| {
+    world.for_each_renderable_layered(|id, pos, radius, mesh, layer| {
+        if let Some(req) = target_layer {
+            if layer != (req & 0x07) {
+                return;
+            }
+        }
         if !frustum.intersects_sphere(pos, radius) {
             return;
         }

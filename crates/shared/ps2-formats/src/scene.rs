@@ -93,6 +93,19 @@ impl Ps2SceneHeader {
     }
 }
 
+/// Packs entity visibility (`bit 0`) and 3-bit render/collision layer (`bits 8..10`, `0..=7`)
+/// into `Ps2SceneEntity::flags`, backwards compatible with legacy `flags == 1`.
+#[inline]
+pub const fn encode_entity_flags(visible: bool, layer: u8) -> u32 {
+    (visible as u32) | (((layer as u32) & 0x07) << 8)
+}
+
+/// Unpacks `(visible, layer)` from `Ps2SceneEntity::flags`.
+#[inline]
+pub const fn decode_entity_flags(flags: u32) -> (bool, u8) {
+    ((flags & 1) != 0, ((flags >> 8) & 0x07) as u8)
+}
+
 /// 64-byte (4-qword) 16-byte aligned binary entity record stored in `.ps2scene`.
 #[repr(C, align(16))]
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -1,6 +1,7 @@
 //! Cache-friendly SoA (Structure-of-Arrays) fixed-capacity ECS `World` with generational IDs
 //! and zero-allocation `.ps2scene` binary loading.
 
+use ps2_formats::scene::decode_entity_flags;
 use ps2_formats::{FormatError, Ps2SceneEntity, Ps2SceneHeader, Ps2SceneLight, Rgba32};
 use ps2_vu::math::{Mat4, Vec4};
 
@@ -38,6 +39,9 @@ pub struct World<const MAX: usize> {
     scales: [f32; MAX],
     radii: [f32; MAX],
     meshes: [Option<MeshComponent>; MAX],
+    layers: [u8; MAX],
+    collision_masks: [u8; MAX],
+    layer_visibility_mask: u8,
     alive_count: usize,
     pub clear_color: Rgba32,
     pub lights: LightRig,
@@ -53,6 +57,9 @@ impl<const MAX: usize> World<MAX> {
             scales: [1.0; MAX],
             radii: [1.0; MAX],
             meshes: [None; MAX],
+            layers: [1; MAX],
+            collision_masks: [0xFF; MAX],
+            layer_visibility_mask: 0xFF,
             alive_count: 0,
             clear_color: Rgba32::new(10, 16, 30, 0x80),
             lights: LightRig::default_studio(),
@@ -95,6 +102,8 @@ impl<const MAX: usize> World<MAX> {
                 self.scales[i] = scale;
                 self.radii[i] = bounding_radius;
                 self.meshes[i] = mesh;
+                self.layers[i] = 1;
+                self.collision_masks[i] = 0xFF;
                 self.alive_count += 1;
                 return Ok(EntityId {
                     index: i as u16,
@@ -172,6 +181,61 @@ impl<const MAX: usize> World<MAX> {
         }
     }
 
+    /// Assigns an entity to render/collision layer `0..=7`.
+    pub fn set_entity_layer(&mut self, id: EntityId, layer: u8) {
+        if self.is_alive(id) {
+            self.layers[id.index as usize] = layer & 0x07;
+        }
+    }
+
+    #[inline]
+    pub fn entity_layer(&self, id: EntityId) -> Option<u8> {
+        self.is_alive(id).then(|| self.layers[id.index as usize])
+    }
+
+    /// Sets the 8-bit collision layer bitmask checked by `entities_collide_layers`.
+    pub fn set_collision_mask(&mut self, id: EntityId, mask: u8) {
+        if self.is_alive(id) {
+            self.collision_masks[id.index as usize] = mask;
+        }
+    }
+
+    #[inline]
+    pub fn collision_mask(&self, id: EntityId) -> Option<u8> {
+        self.is_alive(id)
+            .then(|| self.collision_masks[id.index as usize])
+    }
+
+    #[inline]
+    pub fn set_layer_visible(&mut self, layer: u8, visible: bool) {
+        let bit = 1u8 << (layer & 0x07);
+        if visible {
+            self.layer_visibility_mask |= bit;
+        } else {
+            self.layer_visibility_mask &= !bit;
+        }
+    }
+
+    #[inline]
+    pub const fn is_layer_visible(&self, layer: u8) -> bool {
+        (self.layer_visibility_mask & (1u8 << (layer & 0x07))) != 0
+    }
+
+    #[inline]
+    pub const fn layer_visibility_mask(&self) -> u8 {
+        self.layer_visibility_mask
+    }
+
+    /// Returns `true` when both entities are alive and `a`'s collision mask includes `b`'s layer.
+    pub fn entities_collide_layers(&self, a: EntityId, b: EntityId) -> bool {
+        if !self.is_alive(a) || !self.is_alive(b) {
+            return false;
+        }
+        let mask_a = self.collision_masks[a.index as usize];
+        let bit_b = 1u8 << (self.layers[b.index as usize] & 0x07);
+        (mask_a & bit_b) != 0
+    }
+
     pub fn mesh(&self, id: EntityId) -> Option<MeshComponent> {
         if self.is_alive(id) {
             self.meshes[id.index as usize]
@@ -219,18 +283,29 @@ impl<const MAX: usize> World<MAX> {
         Some(Aabb::from_center_radius(s.center, s.radius))
     }
 
-    /// Invokes `visitor(id, position, mesh)` for every active visible entity in linear cache order.
+    /// Invokes `visitor(id, position, bounding_radius, mesh)` for visible entities on visible layers.
     pub fn for_each_renderable<F: FnMut(EntityId, Vec4, f32, MeshComponent)>(&self, mut f: F) {
+        self.for_each_renderable_layered(|id, pos, radius, mesh, _layer| f(id, pos, radius, mesh));
+    }
+
+    /// Invokes `visitor(id, position, bounding_radius, mesh, layer)` for visible entities on visible layers.
+    pub fn for_each_renderable_layered<F: FnMut(EntityId, Vec4, f32, MeshComponent, u8)>(
+        &self,
+        mut f: F,
+    ) {
         let mut i = 0;
         while i < MAX {
             if self.active[i] {
-                if let Some(mesh) = self.meshes[i] {
-                    if mesh.visible {
-                        let id = EntityId {
-                            index: i as u16,
-                            generation: self.generations[i],
-                        };
-                        f(id, self.positions[i], self.radii[i] * self.scales[i], mesh);
+                let layer = self.layers[i] & 0x07;
+                if (self.layer_visibility_mask & (1u8 << layer)) != 0 {
+                    if let Some(mesh) = self.meshes[i] {
+                        if mesh.visible {
+                            let id = EntityId {
+                                index: i as u16,
+                                generation: self.generations[i],
+                            };
+                            f(id, self.positions[i], self.radii[i] * self.scales[i], mesh, layer);
+                        }
                     }
                 }
             }
@@ -258,7 +333,8 @@ impl<const MAX: usize> World<MAX> {
         while e < header.entity_count as usize {
             let rec = Ps2SceneEntity::from_le_bytes(&bytes[offset..offset + Ps2SceneEntity::SIZE])
                 .map_err(SceneError::Format)?;
-            self.spawn(
+            let (visible, layer) = decode_entity_flags(rec.flags);
+            let spawned = self.spawn(
                 Vec4::point(rec.position[0], rec.position[1], rec.position[2]),
                 [rec.rot_x, rec.rot_y, rec.rot_z],
                 rec.scale_uniform,
@@ -267,9 +343,10 @@ impl<const MAX: usize> World<MAX> {
                     mesh_hash: rec.mesh_hash,
                     tex_hash: rec.tex_hash,
                     tint: rec.tint,
-                    visible: (rec.flags & 1) != 0,
+                    visible,
                 }),
             )?;
+            self.set_entity_layer(spawned, layer);
             offset += Ps2SceneEntity::SIZE;
             e += 1;
         }

@@ -10,6 +10,7 @@ use crate::asset_loader::lookup_asset_by_hash;
 use crate::audio::{AudioError, SoundHandle};
 use crate::custom_font::{FontReloadEntry, FontSlotTarget};
 use crate::font::{bake_swizzled_font_atlas, FONT_ATLAS_H, FONT_ATLAS_W};
+use crate::layers::LayerCmd;
 use crate::mesh_loader::{
     emit_ps2mesh, MeshError, MeshHandle, MeshMetadata, MeshRenderTarget,
 };
@@ -233,6 +234,36 @@ impl Ps2App {
         scale: f32,
         tint: Rgba32,
     ) {
+        if self.layers_enabled {
+            let layer = self.layers.active_layer();
+            self.layers.push(
+                layer,
+                LayerCmd::Mesh {
+                    handle,
+                    tex,
+                    pos,
+                    rot,
+                    scale,
+                    tint,
+                },
+            );
+            return;
+        }
+        if !self.layers.is_visible(self.layers.active_layer()) {
+            return;
+        }
+        self.emit_mesh_immediate(handle, tex, pos, rot, scale, tint);
+    }
+
+    pub(crate) fn emit_mesh_immediate(
+        &mut self,
+        handle: MeshHandle,
+        tex: Option<TextureHandle>,
+        pos: [f32; 3],
+        rot: [f32; 3],
+        scale: f32,
+        tint: Rgba32,
+    ) {
         let Some(hash) = self.meshes.hash_for(handle) else {
             return;
         };
@@ -324,6 +355,20 @@ impl Ps2App {
     }
 
     pub fn draw_sprite_ex(&mut self, handle: TextureHandle, params: SpriteParams) {
+        if self.layers_enabled {
+            let layer = self.layers.active_layer();
+            self.layers.push(
+                layer,
+                LayerCmd::Sprite {
+                    tex: handle,
+                    params,
+                },
+            );
+            return;
+        }
+        if !self.layers.is_visible(self.layers.active_layer()) {
+            return;
+        }
         self.ensure_overlay();
         let info = self.textures.resolve_or_fallback(handle);
         emit_sprite_quad(&mut self.pkt, &self.ui, &info, params);
@@ -338,21 +383,25 @@ impl Ps2App {
         h: f32,
         border: f32,
     ) {
-        Self::flush_gif_if_needed(&mut self.pkt);
-        self.overlay_started = true;
+        let rect = NineSliceRect {
+            x,
+            y,
+            w,
+            h,
+            border,
+            tint: Rgba32::WHITE,
+        };
+        if self.layers_enabled {
+            let layer = self.layers.active_layer();
+            self.layers
+                .push(layer, LayerCmd::NineSlice { tex: handle, rect });
+            return;
+        }
+        if !self.layers.is_visible(self.layers.active_layer()) {
+            return;
+        }
+        self.ensure_overlay();
         let info = self.textures.resolve_or_fallback(handle);
-        emit_nine_slice(
-            &mut self.pkt,
-            &self.ui,
-            &info,
-            NineSliceRect {
-                x,
-                y,
-                w,
-                h,
-                border,
-                tint: Rgba32::WHITE,
-            },
-        );
+        emit_nine_slice(&mut self.pkt, &self.ui, &info, rect);
     }
 }

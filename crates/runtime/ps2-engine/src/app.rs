@@ -21,6 +21,7 @@ use crate::camera::Camera;
 use crate::custom_font::{FontCache, FontReloadEntry, MAX_FONT_SLOTS};
 use crate::ecs::{EntityId, MeshComponent, World};
 use crate::fmt_stack::StackWriter;
+use crate::layers::{Layer, LayerCmd, LayerQueue};
 use crate::mesh_loader::MeshCache;
 use crate::overlay::MAX_DEBUG_LINES;
 use crate::scene::{SceneId, SceneManager};
@@ -59,6 +60,8 @@ pub struct Ps2App {
     pub(crate) dynamic_ee_used: usize,
     pub(crate) scratchpad_used: usize,
     pub rpak_bytes: Option<&'static [u8]>,
+    pub(crate) layers: LayerQueue<96>,
+    pub(crate) layers_enabled: bool,
 }
 
 impl Ps2App {
@@ -134,6 +137,8 @@ impl Ps2App {
             dynamic_ee_used: 0,
             scratchpad_used: 0,
             rpak_bytes: config.rpak_bytes,
+            layers: LayerQueue::new(),
+            layers_enabled: false,
         };
         app.upload_builtin_system_textures();
         app
@@ -292,6 +297,7 @@ impl Ps2App {
         self.debug_line_count = 0;
         self.overlay_started = false;
         self.pkt.clear();
+        self.layers.clear();
         let (w, h) = self.resolution.dimensions();
         emit_frame_begin(
             &mut self.pkt,
@@ -322,6 +328,18 @@ impl Ps2App {
     }
 
     pub fn draw_world(&mut self) {
+        if self.layers_enabled {
+            let mut active_layers = 0u8;
+            self.world.for_each_renderable_layered(|_, _, _, _, l| {
+                active_layers |= 1u8 << (l & 7);
+            });
+            for layer in Layer::ALL {
+                if (active_layers & layer.bit()) != 0 {
+                    self.layers.push(layer, LayerCmd::WorldLayer(layer as u8));
+                }
+            }
+            return;
+        }
         let (w, h) = self.resolution.dimensions();
         self.overlay_started = false;
         render_world_3d(
@@ -348,6 +366,9 @@ impl Ps2App {
 
     /// Flushes remaining GIF commands, records CPU time, waits for VSync, and swaps GS framebuffers.
     pub fn end_frame(&mut self) {
+        if self.layers_enabled {
+            self.flush_layers();
+        }
         #[cfg(target_arch = "mips")]
         {
             if !self.pkt.is_empty() {

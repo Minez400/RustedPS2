@@ -113,6 +113,33 @@ impl Drop for HeadlessCleanup {
     }
 }
 
+#[cfg(not(target_arch = "mips"))]
+mod host_lock {
+    use core::sync::atomic::{AtomicBool, Ordering};
+
+    static HOST_TEST_LOCK: AtomicBool = AtomicBool::new(false);
+
+    pub struct HostTestGuard;
+
+    impl HostTestGuard {
+        pub fn acquire() -> Self {
+            while HOST_TEST_LOCK
+                .compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)
+                .is_err()
+            {
+                core::hint::spin_loop();
+            }
+            Self
+        }
+    }
+
+    impl Drop for HostTestGuard {
+        fn drop(&mut self) {
+            HOST_TEST_LOCK.store(false, Ordering::Release);
+        }
+    }
+}
+
 /// Entry trampoline emitted by `#[ps2::main]` on bare-metal PlayStation 2 hardware.
 pub fn boot_and_run(rpak: Option<&'static [u8]>, entry: fn()) -> ! {
     let mut cfg = AppConfig::default();
@@ -132,6 +159,8 @@ pub fn boot_and_run(rpak: Option<&'static [u8]>, entry: fn()) -> ! {
 
 /// Executes a `ps2::prelude` closure for `max_frames` iterations in host unit tests.
 pub fn run_headless_frames(config: AppConfig, max_frames: u32, entry: impl FnOnce()) {
+    #[cfg(not(target_arch = "mips"))]
+    let _host_lock = host_lock::HostTestGuard::acquire();
     init_global(config, Some(max_frames));
     let _cleanup = HeadlessCleanup;
     entry();

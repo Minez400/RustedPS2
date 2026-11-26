@@ -8,6 +8,7 @@ use crate::app::Ps2App;
 use crate::asset_loader::lookup_asset_by_hash;
 use crate::custom_font::{FontDrawDesc, FontError, FontHandle, TextAlign, TextStyle};
 use crate::fmt_stack::format_stack;
+use crate::layers::{Layer, LayerCmd};
 use crate::overlay::{draw_debug_overlay_flushed, OverlayFrameInfo};
 use crate::ui::{BuiltinTextStyle, Rect};
 
@@ -66,26 +67,38 @@ impl Ps2App {
         color: Rgba32,
         msg: &str,
     ) {
-        self.ensure_overlay();
-        self.fonts.emit_text(
-            &mut self.pkt,
-            &self.ui,
-            &self.textures,
-            self.font_tex0,
-            FontDrawDesc {
-                handle: font,
-                x,
-                y,
+        self.draw_font_text_styled(
+            font,
+            x,
+            y,
+            TextStyle {
                 scale,
                 align: TextAlign::Left,
                 color,
-                text: msg,
+                shadow: false,
             },
-            Self::flush_gif_if_needed,
+            msg,
         );
     }
 
     pub fn draw_font_text_styled(
+        &mut self,
+        font: FontHandle,
+        x: f32,
+        y: f32,
+        style: TextStyle,
+        msg: &str,
+    ) {
+        if self.queue_text_if_layered(font, x, y, style, msg) {
+            return;
+        }
+        if !self.layers.is_visible(self.layers.active_layer()) {
+            return;
+        }
+        self.emit_text_immediate(font, x, y, style, msg);
+    }
+
+    pub(crate) fn emit_text_immediate(
         &mut self,
         font: FontHandle,
         x: f32,
@@ -181,19 +194,15 @@ impl Ps2App {
     }
 
     pub fn text(&mut self, x: f32, y: f32, color: Rgba32, msg: &str) {
-        self.ensure_overlay();
-        self.ui.draw_text_batched(
-            &mut self.pkt,
-            self.font_tex0,
-            [x, y],
-            BuiltinTextStyle {
-                scale: 1.0,
-                align: TextAlign::Left,
+        self.draw_font_text_styled(
+            FontHandle::DEFAULT,
+            x,
+            y,
+            TextStyle {
                 color,
-                shadow: false,
+                ..TextStyle::default()
             },
             msg,
-            Self::flush_gif_if_needed,
         );
     }
 
@@ -203,11 +212,38 @@ impl Ps2App {
     }
 
     pub fn draw_rect_2d(&mut self, x: f32, y: f32, w: f32, h: f32, color: Rgba32) {
+        if self.layers_enabled {
+            let layer = self.layers.active_layer();
+            self.layers
+                .push(layer, LayerCmd::Rect { x, y, w, h, color });
+            return;
+        }
+        if !self.layers.is_visible(self.layers.active_layer()) {
+            return;
+        }
         self.ensure_overlay();
         self.ui.draw_rect(&mut self.pkt, Rect::new(x, y, w, h), color);
     }
 
     pub fn draw_panel_2d(&mut self, x: f32, y: f32, w: f32, h: f32, bg: Rgba32, border: Rgba32) {
+        if self.layers_enabled {
+            let layer = self.layers.active_layer();
+            self.layers.push(
+                layer,
+                LayerCmd::Panel {
+                    x,
+                    y,
+                    w,
+                    h,
+                    bg,
+                    border,
+                },
+            );
+            return;
+        }
+        if !self.layers.is_visible(self.layers.active_layer()) {
+            return;
+        }
         self.ensure_overlay();
         self.ui
             .draw_panel(&mut self.pkt, Rect::new(x, y, w, h), bg, border);
@@ -220,6 +256,25 @@ impl Ps2App {
         bg: Rgba32,
         fill: Rgba32,
     ) {
+        if self.layers_enabled {
+            let layer = self.layers.active_layer();
+            self.layers.push(
+                layer,
+                LayerCmd::ProgressBar {
+                    x: rect.x,
+                    y: rect.y,
+                    w: rect.w,
+                    h: rect.h,
+                    ratio,
+                    bg,
+                    fill,
+                },
+            );
+            return;
+        }
+        if !self.layers.is_visible(self.layers.active_layer()) {
+            return;
+        }
         self.ensure_overlay();
         self.ui
             .draw_progress_bar(&mut self.pkt, rect, ratio, bg, fill);
@@ -234,6 +289,13 @@ impl Ps2App {
 
     /// Renders a Pyrite64-style diagnostic HUD strip with FPS, frame time, resolution, EE RAM & VRAM free.
     pub fn debug_overlay(&mut self) {
+        if self.layers_enabled {
+            self.layers.push(Layer::Debug, LayerCmd::DebugOverlay);
+            return;
+        }
+        if !self.layers.is_visible(Layer::Debug) {
+            return;
+        }
         self.ensure_overlay();
         let snap = self.fps.snapshot();
         let mem = self.memory_stats();

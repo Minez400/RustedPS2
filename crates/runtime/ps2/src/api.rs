@@ -8,6 +8,7 @@ use ps2_hal::gs_priv::Resolution;
 use ps2_hal::timer::FpsSnapshot;
 use ps2_io::pad::PadButtons;
 
+pub use crate::api_layers::*;
 pub use crate::api_media::*;
 use crate::rt;
 
