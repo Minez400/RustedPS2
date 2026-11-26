@@ -35,14 +35,14 @@ impl Default for ProjectSettings {
             title_id: "SLUS_999.00".into(),
             initial_scene: "Scene_Main".into(),
             collision_layers: [
-                "Default".into(),
-                "Player".into(),
-                "Enemy".into(),
-                "World".into(),
-                "Trigger".into(),
-                "UI".into(),
-                "FX".into(),
-                "Reserved".into(),
+                "L0:Background".into(),
+                "L1:World3D".into(),
+                "L2:Actors".into(),
+                "L3:Effects".into(),
+                "L4:HudBack".into(),
+                "L5:HudMid".into(),
+                "L6:HudFront".into(),
+                "L7:Debug".into(),
             ],
         }
     }

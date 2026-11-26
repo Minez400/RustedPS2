@@ -46,10 +46,18 @@ pub fn show_scene_graph(
     );
     for (idx, ent) in project.scene.entities.iter().enumerate() {
         let selected = *selected_entity == Some(idx);
-        let vis_tag = if ent.visible { "[V]" } else { "[H]" };
+        let layer = ent.layer & 0x07;
+        let vis_tag = if project.is_entity_viewport_visible(ent) {
+            "[V]"
+        } else {
+            "[H]"
+        };
         let script_tag = if ent.script_asset.is_some() { " [S]" } else { "" };
         if ui
-            .selectable_label(selected, format!("{vis_tag} {} (#{}){script_tag}", ent.name, ent.id))
+            .selectable_label(
+                selected,
+                format!("{vis_tag}[L{layer}] {} (#{}){script_tag}", ent.name, ent.id),
+            )
             .clicked()
         {
             *selected_entity = Some(idx);

@@ -130,6 +130,21 @@ pub fn show_viewport(
             state.distance = 7.5;
             state.target = [0.0; 3];
         }
+        ui.separator();
+        ui.label("Layers:");
+        for bit in 0u8..8 {
+            let mut vis = project.is_layer_visible(bit);
+            if ui
+                .toggle_value(&mut vis, format!("L{bit}"))
+                .on_hover_text(&project.settings.collision_layers[bit as usize])
+                .changed()
+            {
+                project.set_layer_visible(bit, vis);
+            }
+        }
+        if project.layer_visibility_mask != 0xFF && ui.small_button("All").clicked() {
+            project.layer_visibility_mask = 0xFF;
+        }
     });
 
     if state.animate_preview {
@@ -185,7 +200,7 @@ pub fn show_viewport(
     let mut screen_centers: Vec<(usize, Pos2)> = Vec::new();
 
     for (idx, ent) in project.scene.entities.iter().enumerate() {
-        if !ent.visible {
+        if !project.is_entity_viewport_visible(ent) {
             continue;
         }
         let spin = if state.animate_preview {
@@ -265,18 +280,27 @@ pub fn show_viewport(
     }
 
     let gizmo_consumed_drag = if let Some(sel_idx) = *selected_entity {
-        handle_and_draw_gizmo(
-            &painter,
-            GizmoContext {
-                vp: &vp,
-                rect,
-                response: &response,
-                selected_idx: sel_idx,
-            },
-            project,
-            state.tool,
-            &mut state.active_gizmo_axis,
-        )
+        if project
+            .scene
+            .entities
+            .get(sel_idx)
+            .is_some_and(|e| project.is_entity_viewport_visible(e))
+        {
+            handle_and_draw_gizmo(
+                &painter,
+                GizmoContext {
+                    vp: &vp,
+                    rect,
+                    response: &response,
+                    selected_idx: sel_idx,
+                },
+                project,
+                state.tool,
+                &mut state.active_gizmo_axis,
+            )
+        } else {
+            false
+        }
     } else {
         false
     };

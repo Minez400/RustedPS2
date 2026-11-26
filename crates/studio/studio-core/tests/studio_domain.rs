@@ -132,3 +132,30 @@ fn project_supports_multiple_named_scenes_settings_and_ps2_script_codegen() {
     assert!(script.contains("use ps2::prelude::*;"));
     assert!(script.contains("#[ps2::script]"));
 }
+
+#[test]
+fn studio_project_exports_entity_layers_and_tracks_visibility_mask() {
+    let mut proj = StudioProject::demo_default(PathBuf::from("."));
+    assert_eq!(proj.layer_visibility_mask, 0xFF);
+
+    proj.scene.entities[0].layer = 2; // Actors
+    proj.scene.entities[1].layer = 1; // World3D
+    proj.scene.entities[2].layer = 3; // Effects
+    proj.scene.entities[0].collision_mask = 0b0000_0110;
+
+    let bytes = proj.export_ps2scene_bytes();
+    let mut world = World::<16>::new();
+    world.load_scene_bytes(&bytes).expect("scene loads cleanly");
+
+    let mut collected_layers = Vec::new();
+    world.for_each_renderable_layered(|_id, _pos, _r, _mesh, layer| {
+        collected_layers.push(layer);
+    });
+    assert_eq!(collected_layers, vec![2, 1, 3]);
+
+    assert!(proj.is_entity_viewport_visible(&proj.scene.entities[0]));
+    proj.set_layer_visible(2, false);
+    assert!(!proj.is_layer_visible(2));
+    assert!(!proj.is_entity_viewport_visible(&proj.scene.entities[0]));
+    assert!(proj.is_entity_viewport_visible(&proj.scene.entities[1]));
+}

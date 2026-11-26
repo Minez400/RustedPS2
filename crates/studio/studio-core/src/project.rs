@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use ps2_formats::scene::encode_entity_flags;
 use ps2_formats::{
     fnv1a_64, PixelStorageMode, Ps2SceneEntity, Ps2SceneHeader, Ps2SceneLight, Rgba32,
 };
@@ -20,6 +21,8 @@ pub struct EditorEntity {
     pub bounding_radius: f32,
     pub tint: [u8; 3],
     pub visible: bool,
+    pub layer: u8,
+    pub collision_mask: u8,
     pub script_asset: Option<String>,
     pub script_params: Vec<ScriptParam>,
 }
@@ -62,6 +65,7 @@ pub struct StudioProject {
     pub scene: SceneSnapshot,
     pub scenes: Vec<NamedScene>,
     pub active_scene_index: usize,
+    pub layer_visibility_mask: u8,
     pub vram_textures: Vec<VramTextureEntry>,
     next_entity_id: u32,
     undo_stack: Vec<SceneSnapshot>,
@@ -84,6 +88,8 @@ impl StudioProject {
                     bounding_radius: 1.8,
                     tint: [255, 240, 225],
                     visible: true,
+                    layer: 2,
+                    collision_mask: 0xFF,
                     script_asset: Some("center_spin.rs".into()),
                     script_params: vec![ScriptParam {
                         name: "spin_speed".into(),
@@ -101,6 +107,8 @@ impl StudioProject {
                     bounding_radius: 1.0,
                     tint: [110, 235, 255],
                     visible: true,
+                    layer: 1,
+                    collision_mask: 0xFF,
                     script_asset: None,
                     script_params: Vec::new(),
                 },
@@ -115,6 +123,8 @@ impl StudioProject {
                     bounding_radius: 1.0,
                     tint: [255, 150, 195],
                     visible: true,
+                    layer: 3,
+                    collision_mask: 0xFF,
                     script_asset: None,
                     script_params: Vec::new(),
                 },
@@ -155,6 +165,7 @@ impl StudioProject {
             scene,
             scenes: vec![initial_scene],
             active_scene_index: 0,
+            layer_visibility_mask: 0xFF,
             vram_textures: vec![
                 VramTextureEntry {
                     name: "font_atlas_5x7.ps2tex".into(),
@@ -221,10 +232,29 @@ impl StudioProject {
             bounding_radius: 1.2,
             tint: [220, 235, 255],
             visible: true,
+            layer: 1,
+            collision_mask: 0xFF,
             script_asset: None,
             script_params: Vec::new(),
         });
         self.scene.entities.len() - 1
+    }
+
+    pub fn is_layer_visible(&self, layer: u8) -> bool {
+        (self.layer_visibility_mask & (1u8 << (layer & 0x07))) != 0
+    }
+
+    pub fn set_layer_visible(&mut self, layer: u8, visible: bool) {
+        let bit = 1u8 << (layer & 0x07);
+        if visible {
+            self.layer_visibility_mask |= bit;
+        } else {
+            self.layer_visibility_mask &= !bit;
+        }
+    }
+
+    pub fn is_entity_viewport_visible(&self, ent: &EditorEntity) -> bool {
+        ent.visible && self.is_layer_visible(ent.layer)
     }
 
     pub fn active_scene_name(&self) -> &str {
@@ -314,7 +344,7 @@ impl StudioProject {
         for ent in &self.scene.entities {
             let rec = Ps2SceneEntity {
                 id: ent.id,
-                flags: u32::from(ent.visible),
+                flags: encode_entity_flags(ent.visible, ent.layer),
                 mesh_hash: fnv1a_64(&ent.mesh_asset),
                 tex_hash: fnv1a_64(&ent.texture_asset),
                 tint: Rgba32::new(ent.tint[0], ent.tint[1], ent.tint[2], 0x80),

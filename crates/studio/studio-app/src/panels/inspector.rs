@@ -92,6 +92,7 @@ fn show_scene_item_inspector(
     selected_entity: Option<usize>,
     selected_light: Option<usize>,
 ) {
+    let layer_names = project.settings.collision_layers.clone();
     if let Some(idx) = selected_entity {
         if let Some(ent) = project.scene.entities.get_mut(idx) {
             ui.heading(&ent.name);
@@ -99,7 +100,37 @@ fn show_scene_item_inspector(
                 ui.label("Name:");
                 ui.text_edit_singleline(&mut ent.name);
             });
-            ui.checkbox(&mut ent.visible, "Visible");
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut ent.visible, "Visible");
+                let cur = (ent.layer & 0x07) as usize;
+                egui::ComboBox::from_id_salt("entity_layer_combo")
+                    .selected_text(format!("Layer: {}", layer_names[cur]))
+                    .show_ui(ui, |ui| {
+                        for (i, name) in layer_names.iter().enumerate() {
+                            ui.selectable_value(&mut ent.layer, i as u8, name);
+                        }
+                    });
+            });
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Mask:");
+                for (bit, name) in layer_names.iter().enumerate() {
+                    let mask = 1u8 << bit;
+                    let mut on = (ent.collision_mask & mask) != 0;
+                    if ui
+                        .toggle_value(&mut on, format!("L{bit}"))
+                        .on_hover_text(name)
+                        .changed()
+                    {
+                        ent.collision_mask ^= mask;
+                    }
+                }
+                if ui.small_button("All").clicked() {
+                    ent.collision_mask = 0xFF;
+                }
+                if ui.small_button("None").clicked() {
+                    ent.collision_mask = 0;
+                }
+            });
             ui.separator();
 
             ui.label(RichText::new("Transform (EE / VU1)").strong());
