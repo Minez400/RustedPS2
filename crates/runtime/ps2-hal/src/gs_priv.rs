@@ -3,6 +3,8 @@
 
 use ps2_formats::PixelStorageMode;
 
+pub use crate::video_mode::{FramebufferDepth, GsCrtcTiming, Resolution};
+
 pub const GS_PMODE: usize = 0x1200_0000;
 pub const GS_SMODE2: usize = 0x1200_0020;
 pub const GS_DISPFB1: usize = 0x1200_0070;
@@ -145,6 +147,42 @@ pub mod hw {
     pub fn set_bgcolor(color: Rgba32) {
         unsafe {
             mmio::write_u64(GS_BGCOLOR, color.to_gs_bgcolor());
+        }
+    }
+
+    /// Switches GS CRTC video mode at runtime without wiping existing eDRAM textures.
+    /// Synchronizes on VSync before calling `SetGsCrt` and reprogramming display scanout registers.
+    pub fn apply_video_mode(
+        res: Resolution,
+        flicker_filter: bool,
+        show_fbp: u16,
+        fbw: u8,
+        fb_psm: PixelStorageMode,
+    ) {
+        let t = res.crtc_timing(flicker_filter);
+        wait_vsync();
+        set_gs_crt(t.interlaced, t.video_mode, t.frame_mode);
+        unsafe {
+            mmio::write_u64(GS_PMODE, t.pmode);
+            mmio::write_u64(GS_SMODE2, t.smode2);
+            if t.flicker_filter {
+                mmio::write_u64(GS_DISPFB1, encode_dispfb(show_fbp, fbw, fb_psm, 0, 0));
+                mmio::write_u64(GS_DISPFB2, encode_dispfb(show_fbp, fbw, fb_psm, 0, 1));
+                mmio::write_u64(
+                    GS_DISPLAY1,
+                    encode_display(t.dx, t.dy, t.magh, t.magv, t.dw, t.dh1),
+                );
+                mmio::write_u64(
+                    GS_DISPLAY2,
+                    encode_display(t.dx, t.dy, t.magh, t.magv, t.dw, t.dh2),
+                );
+            } else {
+                mmio::write_u64(GS_DISPFB2, encode_dispfb(show_fbp, fbw, fb_psm, 0, 0));
+                mmio::write_u64(
+                    GS_DISPLAY2,
+                    encode_display(t.dx, t.dy, t.magh, t.magv, t.dw, t.dh2),
+                );
+            }
         }
     }
 

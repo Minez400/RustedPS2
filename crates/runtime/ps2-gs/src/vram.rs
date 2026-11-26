@@ -7,6 +7,22 @@
 //! - `1 page = 32 blocks`
 
 use ps2_formats::PixelStorageMode;
+use ps2_hal::gs_priv::FramebufferDepth;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VramError {
+    InvalidDimensions,
+    OutOfMemory,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DisplayVramLayout {
+    pub fb0: VramBufferAlloc,
+    pub fb1: VramBufferAlloc,
+    pub zb: VramBufferAlloc,
+    /// `true` when growing the framebuffer/Z-buffer footprint invalidated previously loaded textures.
+    pub textures_invalidated: bool,
+}
 
 pub const GS_VRAM_BYTES: usize = 4 * 1024 * 1024;
 pub const GS_VRAM_PAGE_BYTES: usize = 8 * 1024;
@@ -204,6 +220,54 @@ impl VramAllocator {
     /// Reclaims all texture/CLUT allocations above the pinned framebuffer watermark in O(1).
     pub fn reset_textures(&mut self) {
         self.cursor_blocks = self.pinned_blocks;
+    }
+
+    /// Recomputes `FB0 + FB1 + Z-Buffer` regions safely for a runtime resolution or depth change.
+    ///
+    /// - Validates dimensions and 4 MB bounds atomically before mutating allocator state.
+    /// - Preserves post-FB textures when shrinking if possible, and flags `textures_invalidated`
+    ///   whenever growing display buffers overlaps existing scene textures.
+    pub fn reconfigure_display(
+        &mut self,
+        width: u16,
+        height: u16,
+        depth: FramebufferDepth,
+    ) -> Result<DisplayVramLayout, VramError> {
+        if width == 0 || height == 0 {
+            return Err(VramError::InvalidDimensions);
+        }
+        let mut sim = Self::new();
+        let fb0 = sim
+            .alloc_framebuffer(width, height, depth.fb_psm())
+            .ok_or(VramError::OutOfMemory)?;
+        let fb1 = sim
+            .alloc_framebuffer(width, height, depth.fb_psm())
+            .ok_or(VramError::OutOfMemory)?;
+        let zb = sim
+            .alloc_zbuffer(width, height, depth.zb_psm())
+            .ok_or(VramError::OutOfMemory)?;
+        let new_pinned_blocks = sim.cursor_blocks;
+
+        let had_textures = self.cursor_blocks > self.pinned_blocks;
+        let textures_invalidated = if had_textures && new_pinned_blocks > self.pinned_blocks {
+            self.pinned_blocks = new_pinned_blocks;
+            self.cursor_blocks = new_pinned_blocks;
+            true
+        } else if had_textures {
+            self.pinned_blocks = new_pinned_blocks;
+            false
+        } else {
+            self.pinned_blocks = new_pinned_blocks;
+            self.cursor_blocks = new_pinned_blocks;
+            false
+        };
+
+        Ok(DisplayVramLayout {
+            fb0,
+            fb1,
+            zb,
+            textures_invalidated,
+        })
     }
 
     #[inline]

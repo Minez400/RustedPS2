@@ -1,6 +1,9 @@
 //! Double-buffered GS display swap manager and zero-allocation `MaterialKey` draw-call sorter.
 
 use ps2_formats::PixelStorageMode;
+use ps2_hal::gs_priv::{FramebufferDepth, Resolution};
+
+use crate::vram::{DisplayVramLayout, VramAllocator, VramError};
 
 /// Manages tear-free GS double buffering between two VRAM framebuffers (`fb0` / `fb1`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,6 +58,45 @@ impl GsDoubleBuffer {
     #[inline]
     pub fn swap(&mut self) {
         self.draw_index ^= 1;
+    }
+
+    /// Reallocates display VRAM buffers and updates double-buffer state without hardware writes (host-testable).
+    pub fn reconfigure_layout(
+        &mut self,
+        vram: &mut VramAllocator,
+        res: Resolution,
+        depth: FramebufferDepth,
+        flicker_filter: bool,
+    ) -> Result<DisplayVramLayout, VramError> {
+        let (w, h) = res.dimensions();
+        let layout = vram.reconfigure_display(w, h, depth)?;
+        let timing = res.crtc_timing(flicker_filter);
+        self.fbp = [layout.fb0.fbp, layout.fb1.fbp];
+        self.fbw = layout.fb0.fbw;
+        self.psm = layout.fb0.psm;
+        self.draw_index = 0;
+        self.flicker_filter = timing.flicker_filter;
+        Ok(layout)
+    }
+
+    /// Reallocates VRAM framebuffers and atomically switches GS CRTC scanout on PS2 hardware.
+    #[cfg(target_arch = "mips")]
+    pub fn reconfigure(
+        &mut self,
+        vram: &mut VramAllocator,
+        res: Resolution,
+        depth: FramebufferDepth,
+        flicker_filter: bool,
+    ) -> Result<DisplayVramLayout, VramError> {
+        let layout = self.reconfigure_layout(vram, res, depth, flicker_filter)?;
+        ps2_hal::gs_priv::hw::apply_video_mode(
+            res,
+            self.flicker_filter,
+            self.display_fbp(),
+            self.fbw,
+            self.psm,
+        );
+        Ok(layout)
     }
 
     /// Updates GS `DISPFB2` (and `DISPFB1` when flicker-filtered) to display the newly completed back buffer.
