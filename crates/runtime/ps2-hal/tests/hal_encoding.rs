@@ -4,6 +4,7 @@ use ps2_hal::dmac::{DmaTag, DmaTagId};
 use ps2_hal::gif::{GifMode, GifPacket, GifTag, GIF_REG_AD};
 use ps2_hal::gs_priv::{
     encode_dispfb, encode_display, encode_pmode, encode_smode2, PMODE_RC2_DEFAULT,
+    SMODE2_NTSC_448I_FIELD,
 };
 use ps2_hal::gs_regs::{
     coord_to_gs_fixed4, encode_frame, encode_scissor, encode_xyoffset, encode_xyz2, GsPrimConfig,
@@ -57,7 +58,8 @@ fn gs_privileged_and_general_registers_match_ps2tek_bitfields() {
         encode_pmode(false, true, 1, true, false, false, 0x80),
         (1 << 1) | (1 << 2) | (1 << 5) | (0x80 << 8)
     );
-    // SMODE2: INT=1 (bit 0), FFMD=1 (bit 1), DPMS=0
+    // SMODE2: NTSC 448i FIELD mode (INT=1, FFMD=0 -> full 448 lines 1:1) and FRAME mode (INT=1, FFMD=1)
+    assert_eq!(SMODE2_NTSC_448I_FIELD, 0b01);
     assert_eq!(encode_smode2(true, true, 0), 0b11);
     // DISPFB2: FBP=0, FBW=10 (640/64), PSM=PSMCT32(0), DBX=0, DBY=0
     assert_eq!(encode_dispfb(0, 10, PixelStorageMode::Psmct32, 0, 0), 10 << 9);

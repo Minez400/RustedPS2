@@ -23,6 +23,11 @@ pub const CSR_RESET: u64 = 1 << 9;
 /// `EN1=0, EN2=1, CRTMD=1, MMOD=0, AMOD=1, SLBG=0, ALP=0x80` (`0x8046`).
 pub const PMODE_RC2_DEFAULT: u64 = encode_pmode(false, true, 1, false, true, false, 0x80);
 
+/// NTSC 640x448 interlaced `FIELD` mode (`INT=1, FFMD=0, DPMS=0`):
+/// reads alternating even/odd lines from the full 448-line framebuffer at 1:1 vertical scale.
+/// (Setting `FFMD=1` reads consecutive lines 0..223 and stretches them 2x vertically.)
+pub const SMODE2_NTSC_448I_FIELD: u64 = encode_smode2(true, false, 0);
+
 #[inline]
 pub const fn encode_pmode(
     en1: bool,
@@ -90,10 +95,11 @@ pub mod hw {
             // Mask GS interrupt sources cleanly (same as ps2sdk `PutIMR(0xFF00)`)
             mmio::write_u64(GS_IMR, 0xFF00);
         }
-        set_gs_crt(true, VideoMode::Ntsc, true);
+        // INT=1 (interlaced), NTSC, FFMD=0 (FIELD mode: full 448 lines at 1:1 vertical scale)
+        set_gs_crt(true, VideoMode::Ntsc, false);
         unsafe {
             mmio::write_u64(GS_PMODE, PMODE_RC2_DEFAULT);
-            mmio::write_u64(GS_SMODE2, encode_smode2(true, true, 0));
+            mmio::write_u64(GS_SMODE2, SMODE2_NTSC_448I_FIELD);
             mmio::write_u64(
                 GS_DISPFB2,
                 encode_dispfb(0, 10, PixelStorageMode::Psmct32, 0, 0),
