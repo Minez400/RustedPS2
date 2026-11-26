@@ -10,7 +10,10 @@ members = [
     "crates/runtime/ps2-engine",
     "crates/tools/ps2-elf-check",
     "crates/tools/ps2-cooker",
+    "crates/tools/ps2-debug-bridge",
     "crates/tools/ps2-cli",
+    "crates/studio/studio-core",
+    "crates/studio/studio-app",
 ]
 exclude = [
     "crates/runtime/examples/hello-ps2",

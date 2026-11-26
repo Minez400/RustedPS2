@@ -1,0 +1,265 @@
+//! Headless RustedPS2 Studio project model, Undo/Redo history, and binary `.ps2scene` exporter.
+
+use std::path::PathBuf;
+
+use ps2_formats::{
+    fnv1a_64, PixelStorageMode, Ps2SceneEntity, Ps2SceneHeader, Ps2SceneLight, Rgba32,
+};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct EditorEntity {
+    pub id: u32,
+    pub name: String,
+    pub mesh_asset: String,
+    pub texture_asset: String,
+    pub position: [f32; 3],
+    pub rotation_deg: [f32; 3],
+    pub scale: f32,
+    pub bounding_radius: f32,
+    pub tint: [u8; 3],
+    pub visible: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct EditorLight {
+    pub name: String,
+    pub direction: [f32; 3],
+    pub intensity: f32,
+    pub color: [u8; 3],
+    pub enabled: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct VramTextureEntry {
+    pub name: String,
+    pub width: u16,
+    pub height: u16,
+    pub psm: PixelStorageMode,
+    pub clut_entries: u16,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SceneSnapshot {
+    pub entities: Vec<EditorEntity>,
+    pub lights: Vec<EditorLight>,
+    pub clear_color: [u8; 3],
+    pub ambient_rgb: [f32; 3],
+}
+
+/// Complete RustedPS2 Studio workspace project state (Pyrite64-inspired `.rps2proj` model).
+#[derive(Clone, Debug)]
+pub struct StudioProject {
+    pub name: String,
+    pub manifest_path: PathBuf,
+    pub pcsx2_path: Option<PathBuf>,
+    pub video_mode_pal: bool,
+    pub framebuffer_16bit: bool,
+    pub scene: SceneSnapshot,
+    pub vram_textures: Vec<VramTextureEntry>,
+    next_entity_id: u32,
+    undo_stack: Vec<SceneSnapshot>,
+    redo_stack: Vec<SceneSnapshot>,
+}
+
+impl StudioProject {
+    /// Creates a rich starter 3D scene matching our live `engine-demo` so the editor opens ready to inspect & build!
+    pub fn demo_default(workspace_root: PathBuf) -> Self {
+        let scene = SceneSnapshot {
+            entities: vec![
+                EditorEntity {
+                    id: 1,
+                    name: "Center_Cube".into(),
+                    mesh_asset: "cube_center.ps2mesh".into(),
+                    texture_asset: "tech_tile.ps2tex".into(),
+                    position: [0.0, 0.0, 0.0],
+                    rotation_deg: [20.0, 35.0, 8.0],
+                    scale: 1.15,
+                    bounding_radius: 1.8,
+                    tint: [255, 240, 225],
+                    visible: true,
+                },
+                EditorEntity {
+                    id: 2,
+                    name: "Orbiter_Cyan".into(),
+                    mesh_asset: "cube_orbiter.ps2mesh".into(),
+                    texture_asset: "tech_tile.ps2tex".into(),
+                    position: [-2.5, 0.45, 0.6],
+                    rotation_deg: [12.0, -45.0, 0.0],
+                    scale: 0.55,
+                    bounding_radius: 1.0,
+                    tint: [110, 235, 255],
+                    visible: true,
+                },
+                EditorEntity {
+                    id: 3,
+                    name: "Orbiter_Rose".into(),
+                    mesh_asset: "cube_orbiter.ps2mesh".into(),
+                    texture_asset: "tech_tile.ps2tex".into(),
+                    position: [2.5, -0.45, -0.6],
+                    rotation_deg: [-15.0, 60.0, 18.0],
+                    scale: 0.55,
+                    bounding_radius: 1.0,
+                    tint: [255, 150, 195],
+                    visible: true,
+                },
+            ],
+            lights: vec![
+                EditorLight {
+                    name: "Key_Sun".into(),
+                    direction: [0.45, 0.75, 0.55],
+                    intensity: 0.85,
+                    color: [255, 245, 230],
+                    enabled: true,
+                },
+                EditorLight {
+                    name: "Rim_Blue".into(),
+                    direction: [-0.6, -0.2, 0.4],
+                    intensity: 0.35,
+                    color: [110, 150, 255],
+                    enabled: true,
+                },
+            ],
+            clear_color: [10, 16, 30],
+            ambient_rgb: [0.22, 0.25, 0.30],
+        };
+
+        Self {
+            name: "engine-demo".into(),
+            manifest_path: workspace_root.join("crates/runtime/examples/engine-demo/Cargo.toml"),
+            pcsx2_path: None,
+            video_mode_pal: false,
+            framebuffer_16bit: false,
+            scene,
+            vram_textures: vec![
+                VramTextureEntry {
+                    name: "font_atlas_5x7.ps2tex".into(),
+                    width: 128,
+                    height: 64,
+                    psm: PixelStorageMode::Psmt8,
+                    clut_entries: 256,
+                },
+                VramTextureEntry {
+                    name: "tech_tile.ps2tex".into(),
+                    width: 64,
+                    height: 64,
+                    psm: PixelStorageMode::Psmt8,
+                    clut_entries: 256,
+                },
+            ],
+            next_entity_id: 4,
+            undo_stack: Vec::new(),
+            redo_stack: Vec::new(),
+        }
+    }
+
+    pub fn push_undo_snapshot(&mut self) {
+        self.undo_stack.push(self.scene.clone());
+        if self.undo_stack.len() > 64 {
+            self.undo_stack.remove(0);
+        }
+        self.redo_stack.clear();
+    }
+
+    pub fn undo(&mut self) -> bool {
+        if let Some(prev) = self.undo_stack.pop() {
+            self.redo_stack.push(self.scene.clone());
+            self.scene = prev;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn redo(&mut self) -> bool {
+        if let Some(next) = self.redo_stack.pop() {
+            self.undo_stack.push(self.scene.clone());
+            self.scene = next;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn add_cube_entity(&mut self) -> usize {
+        self.push_undo_snapshot();
+        let id = self.next_entity_id;
+        self.next_entity_id += 1;
+        let offset = ((id % 5) as f32 - 2.0) * 1.2;
+        self.scene.entities.push(EditorEntity {
+            id,
+            name: format!("Cube_{id:02}"),
+            mesh_asset: "cube.ps2mesh".into(),
+            texture_asset: "tech_tile.ps2tex".into(),
+            position: [offset, 0.25, 0.0],
+            rotation_deg: [0.0, 25.0 * (id as f32), 0.0],
+            scale: 0.75,
+            bounding_radius: 1.2,
+            tint: [220, 235, 255],
+            visible: true,
+        });
+        self.scene.entities.len() - 1
+    }
+
+    pub fn remove_entity(&mut self, index: usize) -> bool {
+        if index < self.scene.entities.len() {
+            self.push_undo_snapshot();
+            self.scene.entities.remove(index);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Exports the live Studio scene into the exact `#![no_std]` binary `.ps2scene` format
+    /// consumed directly by `ps2_engine::ecs::World::load_scene_bytes` on the PlayStation 2!
+    pub fn export_ps2scene_bytes(&self) -> Vec<u8> {
+        let enabled_lights: Vec<&EditorLight> =
+            self.scene.lights.iter().filter(|l| l.enabled).take(3).collect();
+        let header = Ps2SceneHeader::new(
+            self.scene.entities.len() as u16,
+            enabled_lights.len() as u16,
+            Rgba32::new(
+                self.scene.clear_color[0],
+                self.scene.clear_color[1],
+                self.scene.clear_color[2],
+                0x80,
+            ),
+            self.scene.ambient_rgb,
+        );
+
+        let mut out = Vec::with_capacity(
+            Ps2SceneHeader::SIZE
+                + self.scene.entities.len() * Ps2SceneEntity::SIZE
+                + enabled_lights.len() * Ps2SceneLight::SIZE,
+        );
+        out.extend_from_slice(&header.to_le_bytes());
+
+        for ent in &self.scene.entities {
+            let rec = Ps2SceneEntity {
+                id: ent.id,
+                flags: u32::from(ent.visible),
+                mesh_hash: fnv1a_64(&ent.mesh_asset),
+                tex_hash: fnv1a_64(&ent.texture_asset),
+                tint: Rgba32::new(ent.tint[0], ent.tint[1], ent.tint[2], 0x80),
+                pad0: 0,
+                position: ent.position,
+                rot_x: ent.rotation_deg[0].to_radians(),
+                rot_y: ent.rotation_deg[1].to_radians(),
+                rot_z: ent.rotation_deg[2].to_radians(),
+                scale_uniform: ent.scale,
+                bounding_radius: ent.bounding_radius,
+            };
+            out.extend_from_slice(&rec.to_le_bytes());
+        }
+
+        for light in enabled_lights {
+            let rec = Ps2SceneLight::new(
+                light.direction,
+                light.intensity,
+                Rgba32::new(light.color[0], light.color[1], light.color[2], 0x80),
+            );
+            out.extend_from_slice(&rec.to_le_bytes());
+        }
+        out
+    }
+}
