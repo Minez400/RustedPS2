@@ -2,7 +2,7 @@
 
 use ps2_formats::{Align16, PixelStorageMode, Rgba32};
 use ps2_gs::swizzle::swizzle_psmt8_to_psmct32;
-use ps2_gs::tex_regs::{encode_clamp, encode_st, ClampMode};
+use ps2_gs::tex_regs::{encode_alpha, encode_clamp, encode_st, AlphaConfig, ClampMode};
 use ps2_hal::gif::GifPacket;
 use ps2_hal::gs_regs::{
     coord_to_gs_fixed4, encode_frame, encode_scissor, encode_xyoffset, encode_xyz2, encode_zbuf,
@@ -11,11 +11,29 @@ use ps2_hal::gs_regs::{
 use ps2_vu::math::{Mat4, Vec4};
 
 use crate::camera::Camera;
+use crate::clipper::{clip_triangle_near_and_guard, ClipVert};
 use crate::ecs::World;
 use crate::ui::{Rect, UiContext};
 
 pub const DEFAULT_CUBE_TEX_SIZE: usize = 64;
-const Z_SCALE: f32 = 8_388_607.0;
+
+/// Returns exact integer maximum Z value representable by the active GS `ZBUF` pixel format.
+#[inline]
+pub const fn max_z_for_psm(zb_psm: PixelStorageMode) -> f32 {
+    match zb_psm {
+        PixelStorageMode::Psmz16s => 65_535.0,
+        _ => 16_777_215.0,
+    }
+}
+
+/// Evaluates true perspective view-space front-face test (`view_pos · view_normal < 0`).
+#[inline]
+pub fn is_face_front_facing(mv: &Mat4, face: &CubeFace) -> bool {
+    let local_n = Vec4::dir(face.normal[0], face.normal[1], face.normal[2]);
+    let view_n = mv.mul_vec4(local_n).normalize3();
+    let view_p = mv.mul_vec4(Vec4::point(face.verts[0][0], face.verts[0][1], face.verts[0][2]));
+    view_p.dot3(view_n) < 0.0
+}
 
 #[derive(Clone, Copy)]
 pub struct CubeFace {
@@ -23,7 +41,7 @@ pub struct CubeFace {
     pub normal: [f32; 3],
 }
 
-pub const QUAD_UVS: [[f32; 2]; 4] = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+pub const QUAD_UVS: [[f32; 2]; 4] = [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]];
 
 pub const CUBE_FACES: [CubeFace; 6] = [
     CubeFace {
@@ -140,30 +158,26 @@ struct ScreenVert {
     t: f32,
 }
 
-fn project_vertex(
-    mvp: &Mat4,
-    pos: [f32; 3],
-    uv: [f32; 2],
+fn clip_to_screen(
+    cv: ClipVert,
     screen_w: f32,
     screen_h: f32,
+    z_max: f32,
     ui: &UiContext,
-) -> Option<ScreenVert> {
-    let clip = mvp.mul_vec4(Vec4::point(pos[0], pos[1], pos[2]));
-    if clip.w <= 0.2 {
-        return None;
-    }
-    let q = 1.0 / clip.w;
-    let sx = (clip.x * q * 0.5 + 0.5) * screen_w;
-    let sy = (0.5 - clip.y * q * 0.5) * screen_h;
-    let z_norm = (1.0 - (clip.z * q * 0.5 + 0.5)).clamp(0.0, 1.0);
-    Some(ScreenVert {
+) -> ScreenVert {
+    let q = 1.0 / cv.clip.w;
+    let sx = (cv.clip.x * q * 0.5 + 0.5) * screen_w;
+    let sy = (0.5 - cv.clip.y * q * 0.5) * screen_h;
+    let z_norm = (1.0 - (cv.clip.z * q * 0.5 + 0.5)).clamp(0.0, 1.0);
+    let sz = (z_norm * z_max) as u32;
+    ScreenVert {
         x: coord_to_gs_fixed4(sx, ui.origin_x),
         y: coord_to_gs_fixed4(sy, ui.origin_y),
-        z: (z_norm * Z_SCALE) as u32,
+        z: sz.min(z_max as u32),
         q,
-        s: uv[0] * q,
-        t: uv[1] * q,
-    })
+        s: cv.uv[0] * q,
+        t: cv.uv[1] * q,
+    }
 }
 
 fn emit_tri<const N: usize>(
@@ -189,6 +203,55 @@ pub struct WorldPassDesc {
     pub screen_w: f32,
     pub screen_h: f32,
     pub default_tex0: u64,
+    pub zb_psm: PixelStorageMode,
+    pub bilinear: bool,
+}
+
+#[inline]
+fn setup_3d_gs_state<const N: usize>(pkt: &mut GifPacket<N>, pass: WorldPassDesc) {
+    let z_gequal = GsTestConfig {
+        depth_test_enable: true,
+        depth_test_method: 2,
+        ..GsTestConfig::DEPTH_ALWAYS
+    };
+    // TEX1: LCM=1 (bits 0), MXL=0, MMAG=bilinear[5], MMIN=bilinear[6]
+    let filt = u64::from(pass.bilinear);
+    let tex1 = 1u64 | (filt << 5) | (filt << 6);
+    let dither = u64::from(matches!(pass.zb_psm, PixelStorageMode::Psmz16s));
+    let _ = pkt.push_ad(GsReg::Test1, z_gequal.encode());
+    let _ = pkt.push_ad(GsReg::Alpha1, encode_alpha(AlphaConfig::STANDARD_BLEND));
+    let _ = pkt.push_ad(GsReg::Dthe, dither);
+    let _ = pkt.push_ad(GsReg::Tex0_1, pass.default_tex0);
+    let _ = pkt.push_ad(GsReg::Tex1_1, tex1);
+    let _ = pkt.push_ad(GsReg::Clamp1, encode_clamp(ClampMode::Repeat, ClampMode::Repeat));
+    let textured_tri = GsPrimConfig {
+        textured: true,
+        ..GsPrimConfig::gouraud(GsPrimType::Triangle)
+    };
+    let _ = pkt.push_ad(GsReg::Prim, textured_tri.encode());
+}
+
+fn emit_clipped_triangle<const N: usize>(
+    pkt: &mut GifPacket<N>,
+    color: Rgba32,
+    tri: [ClipVert; 3],
+    pass: WorldPassDesc,
+    z_max: f32,
+    ui: &UiContext,
+) {
+    let mut clipped = [ClipVert::ZERO; 9];
+    let n = clip_triangle_near_and_guard(tri, &mut clipped);
+    if n < 3 {
+        return;
+    }
+    let anchor = clip_to_screen(clipped[0], pass.screen_w, pass.screen_h, z_max, ui);
+    let mut k = 1usize;
+    while k + 1 < n {
+        let b = clip_to_screen(clipped[k], pass.screen_w, pass.screen_h, z_max, ui);
+        let c = clip_to_screen(clipped[k + 1], pass.screen_w, pass.screen_h, z_max, ui);
+        emit_tri(pkt, color, &anchor, &b, &c);
+        k += 1;
+    }
 }
 
 /// Renders all visible entities in `world` using camera perspective, frustum culling, and Gouraud lighting.
@@ -213,23 +276,12 @@ pub fn render_world_3d_layer<const MAX: usize, const N: usize>(
     target_layer: Option<u8>,
     mut flush_if_needed: impl FnMut(&mut GifPacket<N>),
 ) {
-    let z_gequal = GsTestConfig {
-        depth_test_enable: true,
-        depth_test_method: 2,
-        ..GsTestConfig::DEPTH_ALWAYS
-    };
-    let _ = pkt.push_ad(GsReg::Test1, z_gequal.encode());
-    let _ = pkt.push_ad(GsReg::Tex0_1, pass.default_tex0);
-    let _ = pkt.push_ad(GsReg::Clamp1, encode_clamp(ClampMode::Repeat, ClampMode::Repeat));
-    let textured_tri = GsPrimConfig {
-        textured: true,
-        ..GsPrimConfig::gouraud(GsPrimType::Triangle)
-    };
-    let _ = pkt.push_ad(GsReg::Prim, textured_tri.encode());
+    setup_3d_gs_state(pkt, pass);
 
     let vp = cam.view_projection();
     let view = cam.view_matrix();
     let frustum = cam.frustum();
+    let z_max = max_z_for_psm(pass.zb_psm);
 
     world.for_each_renderable_layered(|id, pos, radius, mesh, layer| {
         if let Some(req) = target_layer {
@@ -248,24 +300,29 @@ pub fn render_world_3d_layer<const MAX: usize, const N: usize>(
 
         let mut f = 0;
         while f < CUBE_FACES.len() {
+            let had_data = !pkt.is_empty();
             flush_if_needed(pkt);
+            if had_data && pkt.is_empty() {
+                setup_3d_gs_state(pkt, pass);
+            }
+
             let face = CUBE_FACES[f];
-            let local_n = Vec4::dir(face.normal[0], face.normal[1], face.normal[2]);
-            let view_n = mv.mul_vec4(local_n).normalize3();
-            // view_n.z > 0 means the face normal points AWAY from the camera (+Z in
-            // view space when camera looks down -Z) — skip back-facing polygons.
-            if view_n.z >= 0.1 {
+            if is_face_front_facing(&mv, &face) {
+                let local_n = Vec4::dir(face.normal[0], face.normal[1], face.normal[2]);
                 let world_n = model.mul_vec4(local_n).normalize3();
                 let color = world.lights.shade_gouraud(world_n, mesh.tint);
-                if let (Some(v0), Some(v1), Some(v2), Some(v3)) = (
-                    project_vertex(&mvp, face.verts[0], QUAD_UVS[0], pass.screen_w, pass.screen_h, ui),
-                    project_vertex(&mvp, face.verts[1], QUAD_UVS[1], pass.screen_w, pass.screen_h, ui),
-                    project_vertex(&mvp, face.verts[2], QUAD_UVS[2], pass.screen_w, pass.screen_h, ui),
-                    project_vertex(&mvp, face.verts[3], QUAD_UVS[3], pass.screen_w, pass.screen_h, ui),
-                ) {
-                    emit_tri(pkt, color, &v0, &v1, &v2);
-                    emit_tri(pkt, color, &v0, &v2, &v3);
+                let mut cv = [ClipVert::ZERO; 4];
+                let mut v_i = 0;
+                while v_i < 4 {
+                    let p = face.verts[v_i];
+                    cv[v_i] = ClipVert {
+                        clip: mvp.mul_vec4(Vec4::point(p[0], p[1], p[2])),
+                        uv: QUAD_UVS[v_i],
+                    };
+                    v_i += 1;
                 }
+                emit_clipped_triangle(pkt, color, [cv[0], cv[1], cv[2]], pass, z_max, ui);
+                emit_clipped_triangle(pkt, color, [cv[0], cv[2], cv[3]], pass, z_max, ui);
             }
             f += 1;
         }

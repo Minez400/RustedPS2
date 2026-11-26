@@ -351,6 +351,8 @@ impl Ps2App {
                 screen_w: w as f32,
                 screen_h: h as f32,
                 default_tex0: self.default_cube_tex0,
+                zb_psm: self.depth.zb_psm(),
+                bilinear: true,
             },
             Self::flush_gif_if_needed,
         );

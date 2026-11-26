@@ -90,6 +90,7 @@ fn build_cube_frame_packet(
     zbp: u16,
     tex0_bits: u64,
     model: &Mat4,
+    mv: &Mat4,
     mvp: &Mat4,
 ) {
     pkt.clear();
@@ -150,10 +151,13 @@ fn build_cube_frame_packet(
     let mut f = 0;
     while f < CUBE_FACES.len() {
         let face = CUBE_FACES[f];
-        let world_normal = model.mul_vec4(face_normal_vec4(face.normal)).normalize3();
+        let local_n = face_normal_vec4(face.normal);
+        let view_n = mv.mul_vec4(local_n).normalize3();
+        let view_p = mv.mul_vec4(Vec4::point(face.verts[0][0], face.verts[0][1], face.verts[0][2]));
 
-        // Backface cull in view space (camera looks down -Z so visible normals point toward +Z)
-        if world_normal.z > -0.15 {
+        // Exact perspective view-space front-face test: face normal points toward eye (origin)
+        if view_p.dot3(view_n) < 0.0 {
+            let world_normal = model.mul_vec4(local_n).normalize3();
             let color = directional_gouraud_color(world_normal, light_dir, 0.25, face.tint);
             if let (Some(v0), Some(v1), Some(v2), Some(v3)) = (
                 project_vertex(mvp, face.verts[0], QUAD_UVS[0]),
@@ -267,9 +271,10 @@ pub extern "C" fn ps2_main() -> ! {
         loop {
             let t_start = timer::hw::read_timer0();
             let model = Mat4::rotation_y(angle_y).mul_mat4(&Mat4::rotation_x(angle_x));
+            let mv = view.mul_mat4(&model);
             let mvp = vp.mul_mat4(&model);
 
-            build_cube_frame_packet(&mut frame_pkt, db.draw_fbp(), zb.fbp, tex0_bits, &model, &mvp);
+            build_cube_frame_packet(&mut frame_pkt, db.draw_fbp(), zb.fbp, tex0_bits, &model, &mv, &mvp);
             ps2_dma::sender::hw::send_gif_normal(frame_pkt.finish_eop());
             ps2_dma::sender::hw::sync_all_graphics_dma();
 

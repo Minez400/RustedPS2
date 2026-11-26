@@ -8,6 +8,7 @@ mod app_text;
 pub mod asset_loader;
 pub mod audio;
 pub mod camera;
+pub mod clipper;
 pub mod collision;
 pub mod custom_font;
 mod custom_font_types;

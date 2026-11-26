@@ -1,9 +1,10 @@
 //! Zero-allocation `.ps2mesh` parser and GS `TriangleStrip` (`ADC` skip via `XYZ3`/`XYZ2`) renderer.
 
 use ps2_formats::{
-    fnv1a_64, FormatError, Ps2MeshHeader, Ps2VertexPacked, Ps2VuChunkDesc, Rgba32,
+    fnv1a_64, FormatError, PixelStorageMode, Ps2MeshHeader, Ps2VertexPacked, Ps2VuChunkDesc,
+    Rgba32,
 };
-use ps2_gs::tex_regs::{encode_clamp, encode_st, ClampMode};
+use ps2_gs::tex_regs::{encode_alpha, encode_clamp, encode_st, AlphaConfig, ClampMode};
 use ps2_hal::gif::GifPacket;
 use ps2_hal::gs_regs::{
     coord_to_gs_fixed4, encode_xyz2, GsPrimConfig, GsPrimType, GsReg, GsTestConfig,
@@ -13,6 +14,7 @@ use ps2_vu::math::{Mat4, Vec4};
 use crate::camera::Camera;
 use crate::light::LightRig;
 use crate::ui::UiContext;
+use crate::world_renderer::max_z_for_psm;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MeshHandle(pub u16);
@@ -128,6 +130,7 @@ pub struct MeshRenderTarget<'a> {
     pub screen_w: f32,
     pub screen_h: f32,
     pub tex0: u64,
+    pub zb_psm: PixelStorageMode,
     pub model: Mat4,
     pub tint: Rgba32,
 }
@@ -151,8 +154,12 @@ pub fn emit_ps2mesh<const N: usize>(
             depth_test_method: 2,
             ..GsTestConfig::DEPTH_ALWAYS
         };
+        let dither = u64::from(matches!(target.zb_psm, PixelStorageMode::Psmz16s));
         let _ = p.push_ad(GsReg::Test1, z_gequal.encode());
+        let _ = p.push_ad(GsReg::Alpha1, encode_alpha(AlphaConfig::STANDARD_BLEND));
+        let _ = p.push_ad(GsReg::Dthe, dither);
         let _ = p.push_ad(GsReg::Tex0_1, target.tex0);
+        let _ = p.push_ad(GsReg::Tex1_1, 0x61); // LCM=1, MMAG=Linear, MMIN=Linear
         let _ = p.push_ad(GsReg::Clamp1, encode_clamp(ClampMode::Repeat, ClampMode::Repeat));
         let strip_prim = GsPrimConfig {
             textured: true,
@@ -164,7 +171,7 @@ pub fn emit_ps2mesh<const N: usize>(
 
     let mvp = target.cam.view_projection().mul_mat4(&target.model);
     let frustum = target.cam.frustum();
-    let z_scale = 8_388_607.0f32;
+    let z_scale = max_z_for_psm(target.zb_psm);
     let model_scale_sq = (target.model.cols[0].x * target.model.cols[0].x
         + target.model.cols[0].y * target.model.cols[0].y
         + target.model.cols[0].z * target.model.cols[0].z)

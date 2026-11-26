@@ -122,6 +122,7 @@ impl Ps2App {
                 screen_w: w as f32,
                 screen_h: h as f32,
                 tex0,
+                zb_psm: self.depth.zb_psm(),
                 model,
                 tint,
             },
