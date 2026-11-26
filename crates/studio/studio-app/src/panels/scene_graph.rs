@@ -31,9 +31,16 @@ pub fn show_scene_graph(
             *selected_entity = None;
             *clear_asset_preview = true;
         }
-        if let Some(idx) = *selected_entity {
-            if ui.button("Delete").clicked() && project.remove_entity(idx) {
-                *selected_entity = None;
+        let can_delete = selected_entity.is_some() || selected_light.is_some();
+        if ui.add_enabled(can_delete, egui::Button::new("Delete")).clicked() {
+            if let Some(idx) = *selected_entity {
+                if project.remove_entity(idx) {
+                    *selected_entity = None;
+                }
+            } else if let Some(l_idx) = *selected_light {
+                if project.remove_light(l_idx) {
+                    *selected_light = None;
+                }
             }
         }
     });
@@ -44,25 +51,29 @@ pub fn show_scene_graph(
             .strong()
             .color(Color32::from_rgb(130, 210, 255)),
     );
-    for (idx, ent) in project.scene.entities.iter().enumerate() {
-        let selected = *selected_entity == Some(idx);
-        let layer = ent.layer & 0x07;
-        let vis_tag = if project.is_entity_viewport_visible(ent) {
-            "[V]"
-        } else {
-            "[H]"
-        };
-        let script_tag = if ent.script_asset.is_some() { " [S]" } else { "" };
-        if ui
-            .selectable_label(
-                selected,
-                format!("{vis_tag}[L{layer}] {} (#{}){script_tag}", ent.name, ent.id),
-            )
-            .clicked()
-        {
-            *selected_entity = Some(idx);
-            *selected_light = None;
-            *clear_asset_preview = true;
+    if project.scene.entities.is_empty() {
+        ui.weak("Empty scene — click '+ Cube' to spawn an object.");
+    } else {
+        for idx in 0..project.scene.entities.len() {
+            let selected = *selected_entity == Some(idx);
+            let layer = project.scene.entities[idx].layer & 0x07;
+            let script_tag = if project.scene.entities[idx].script_asset.is_some() {
+                " [S]"
+            } else {
+                ""
+            };
+            let label = format!(
+                "[L{layer}] {} (#{}){script_tag}",
+                project.scene.entities[idx].name, project.scene.entities[idx].id
+            );
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut project.scene.entities[idx].visible, "");
+                if ui.selectable_label(selected, label).clicked() {
+                    *selected_entity = Some(idx);
+                    *selected_light = None;
+                    *clear_asset_preview = true;
+                }
+            });
         }
     }
 
@@ -72,16 +83,20 @@ pub fn show_scene_graph(
             .strong()
             .color(Color32::from_rgb(255, 215, 130)),
     );
-    for (idx, light) in project.scene.lights.iter().enumerate() {
-        let selected = *selected_light == Some(idx);
-        let tag = if light.enabled { "[ON]" } else { "[OFF]" };
-        if ui
-            .selectable_label(selected, format!("{tag} {}", light.name))
-            .clicked()
-        {
-            *selected_light = Some(idx);
-            *selected_entity = None;
-            *clear_asset_preview = true;
+    if project.scene.lights.is_empty() {
+        ui.weak("No directional lights configured.");
+    } else {
+        for (idx, light) in project.scene.lights.iter().enumerate() {
+            let selected = *selected_light == Some(idx);
+            let tag = if light.enabled { "[ON]" } else { "[OFF]" };
+            if ui
+                .selectable_label(selected, format!("{tag} {}", light.name))
+                .clicked()
+            {
+                *selected_light = Some(idx);
+                *selected_entity = None;
+                *clear_asset_preview = true;
+            }
         }
     }
 }

@@ -1,14 +1,14 @@
-use std::path::Path;
-use std::process::Command as ProcessCommand;
+use std::path::{Path, PathBuf};
+use std::process::{Command as ProcessCommand, Stdio};
 
-use crate::builder::build_and_verify;
+use crate::builder::{build_and_verify, BuildArtifact};
 use crate::doctor::find_pcsx2;
 
-pub fn run_in_emulator(
+fn prepare_emulator_launch(
     manifest: &Path,
     pcsx2_override: Option<&Path>,
     release: bool,
-) -> Result<(), String> {
+) -> Result<(BuildArtifact, PathBuf), String> {
     let artifact = build_and_verify(manifest, release)?;
     println!(
         "Built & verified R5900 ELF: {} (entry 0x{:08X}, {} insns, {} COP1 f32 ops)",
@@ -25,6 +25,17 @@ pub fn run_in_emulator(
         ));
     };
 
+    Ok((artifact, pcsx2_bin))
+}
+
+/// Builds and launches the project ELF in PCSX2, blocking until the emulator exits (CLI `rps2 run`).
+pub fn run_in_emulator(
+    manifest: &Path,
+    pcsx2_override: Option<&Path>,
+    release: bool,
+) -> Result<(), String> {
+    let (artifact, pcsx2_bin) = prepare_emulator_launch(manifest, pcsx2_override, release)?;
+
     // PCSX2 Qt (1.7+/2.x) no longer accepts --elf; pass the ELF as a positional argument.
     let status = ProcessCommand::new(&pcsx2_bin)
         .arg(&artifact.elf_path)
@@ -35,4 +46,23 @@ pub fn run_in_emulator(
         return Err(format!("PCSX2 exited with status {status}"));
     }
     Ok(())
+}
+
+/// Builds and launches the project ELF in PCSX2 detached (non-blocking for Studio), returning OS PID.
+pub fn spawn_in_emulator(
+    manifest: &Path,
+    pcsx2_override: Option<&Path>,
+    release: bool,
+) -> Result<u32, String> {
+    let (artifact, pcsx2_bin) = prepare_emulator_launch(manifest, pcsx2_override, release)?;
+
+    let child = ProcessCommand::new(&pcsx2_bin)
+        .arg(&artifact.elf_path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("failed to launch '{}': {e}", pcsx2_bin.display()))?;
+
+    Ok(child.id())
 }

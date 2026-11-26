@@ -269,6 +269,9 @@ impl eframe::App for StudioApp {
         if ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::S)) {
             self.handle_command(ctx, StudioCommand::SaveScene);
         }
+        if !ctx.wants_keyboard_input() && ctx.input(|i| i.key_pressed(egui::Key::Delete)) {
+            self.handle_command(ctx, StudioCommand::DeleteSelected);
+        }
 
         if let Some(cmd) = show_menu_and_toolbar(
             ctx,

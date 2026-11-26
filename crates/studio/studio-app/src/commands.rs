@@ -9,7 +9,7 @@ use eframe::egui;
 use ps2_cli::builder::build_and_verify;
 use ps2_cli::cook_cmd::run_iso;
 use ps2_cli::doctor::run_doctor;
-use ps2_cli::runner::run_in_emulator;
+use ps2_cli::runner::spawn_in_emulator;
 use ps2_cooker::pipeline::{cook_project_assets, PipelineOptions};
 use studio_core::project::StudioProject;
 use studio_core::project_io::save_project_to_disk;
@@ -97,6 +97,10 @@ impl StudioApp {
                 if let Some(idx) = self.selected_entity {
                     if self.project.remove_entity(idx) {
                         self.selected_entity = None;
+                    }
+                } else if let Some(l_idx) = self.selected_light {
+                    if self.project.remove_light(l_idx) {
+                        self.selected_light = None;
                     }
                 }
             }
@@ -215,8 +219,8 @@ impl StudioApp {
         let pcsx2 = (!self.pcsx2_path_input.trim().is_empty())
             .then(|| PathBuf::from(self.pcsx2_path_input.trim()));
         self.spawn_async_task("Cooking assets, building ELF & launching PCSX2", move || {
-            match run_in_emulator(&manifest, pcsx2.as_deref(), true) {
-                Ok(()) => "[RUN OK] Launched in PCSX2".into(),
+            match spawn_in_emulator(&manifest, pcsx2.as_deref(), true) {
+                Ok(pid) => format!("[RUN OK] Launched PCSX2 (PID {pid})"),
                 Err(e) => format!("[RUN ERR] {e}"),
             }
         });

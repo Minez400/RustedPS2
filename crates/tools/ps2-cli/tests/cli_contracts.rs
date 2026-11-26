@@ -226,3 +226,15 @@ fn finds_pcsx2_across_windows_install_roots_and_nested_release_folders() {
 
     let _ = fs::remove_dir_all(&temp_root);
 }
+
+#[test]
+fn spawn_in_emulator_validates_manifest_and_exposes_pid_api() {
+    use ps2_cli::runner::spawn_in_emulator;
+
+    let res: Result<u32, String> = spawn_in_emulator(
+        std::path::Path::new("nonexistent/Cargo.toml"),
+        None,
+        true,
+    );
+    assert!(res.is_err());
+}

@@ -93,6 +93,36 @@ fn entity_model_matrix(ent: &EditorEntity, extra_spin_y: f32) -> Mat4 {
         .mul_mat4(&scale)
 }
 
+pub fn compute_entity_pick_radius_px(scale: f32) -> f32 {
+    (48.0 * scale).clamp(24.0, 96.0)
+}
+
+pub fn effective_animate_step(
+    animate_preview: bool,
+    active_axis: Option<GizmoAxis>,
+    stable_dt: f32,
+) -> f32 {
+    if animate_preview && active_axis.is_none() {
+        stable_dt.min(0.05)
+    } else {
+        0.0
+    }
+}
+
+pub fn pick_entity_at_cursor(
+    candidates: &[(usize, Pos2, f32)],
+    click_pos: Pos2,
+) -> Option<usize> {
+    let mut best: Option<(usize, f32)> = None;
+    for &(idx, center, radius) in candidates {
+        let d = center.distance(click_pos);
+        if d < radius && best.is_none_or(|(_, bd)| d < bd) {
+            best = Some((idx, d));
+        }
+    }
+    best.map(|(idx, _)| idx)
+}
+
 pub fn show_viewport(
     ui: &mut egui::Ui,
     state: &mut ViewportState,
@@ -147,8 +177,13 @@ pub fn show_viewport(
         }
     });
 
-    if state.animate_preview {
-        state.anim_time += ui.input(|i| i.stable_dt).min(0.05);
+    let anim_step = effective_animate_step(
+        state.animate_preview,
+        state.active_gizmo_axis,
+        ui.input(|i| i.stable_dt),
+    );
+    if anim_step > 0.0 {
+        state.anim_time += anim_step;
         ui.ctx().request_repaint();
     }
 
@@ -197,13 +232,13 @@ pub fn show_viewport(
         selected: bool,
     }
     let mut quads = Vec::new();
-    let mut screen_centers: Vec<(usize, Pos2)> = Vec::new();
+    let mut screen_centers: Vec<(usize, Pos2, f32)> = Vec::new();
 
     for (idx, ent) in project.scene.entities.iter().enumerate() {
         if !project.is_entity_viewport_visible(ent) {
             continue;
         }
-        let spin = if state.animate_preview {
+        let spin = if state.animate_preview && state.active_gizmo_axis.is_none() {
             state.anim_time * (0.4 + 0.15 * (idx as f32))
         } else {
             0.0
@@ -214,7 +249,7 @@ pub fn show_viewport(
         if let Some((center_px, _)) =
             project_pt(&vp, Vec4::point(ent.position[0], ent.position[1], ent.position[2]), rect)
         {
-            screen_centers.push((idx, center_px));
+            screen_centers.push((idx, center_px, compute_entity_pick_radius_px(ent.scale)));
         }
 
         let is_sel = *selected_entity == Some(idx);
@@ -327,18 +362,13 @@ pub fn show_viewport(
         }
     }
 
-    if response.clicked() {
+    if response.clicked() && !gizmo_consumed_drag {
         if let Some(click_pos) = response.interact_pointer_pos() {
-            let mut best: Option<(usize, f32)> = None;
-            for &(idx, center) in &screen_centers {
-                let d = center.distance(click_pos);
-                if d < 56.0 && best.is_none_or(|(_, bd)| d < bd) {
-                    best = Some((idx, d));
-                }
-            }
-            if let Some((idx, _)) = best {
+            if let Some(idx) = pick_entity_at_cursor(&screen_centers, click_pos) {
                 *selected_entity = Some(idx);
                 *clear_asset_preview = true;
+            } else {
+                *selected_entity = None;
             }
         }
     }
@@ -390,5 +420,22 @@ fn draw_floor_grid(painter: &egui::Painter, vp: &Mat4, rect: Rect) {
         ) {
             painter.line_segment([a, b], grid_stroke);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{compute_entity_pick_radius_px, effective_animate_step, pick_entity_at_cursor, GizmoAxis};
+    use eframe::egui::Pos2;
+
+    #[test]
+    fn viewport_picking_and_gizmo_freeze_behave_accurately() {
+        assert!(compute_entity_pick_radius_px(2.0) > compute_entity_pick_radius_px(0.5));
+        assert_eq!(effective_animate_step(true, Some(GizmoAxis::X), 0.016), 0.0);
+        assert_eq!(effective_animate_step(true, None, 0.016), 0.016);
+
+        let candidates = vec![(0, Pos2::new(100.0, 100.0), 44.0)];
+        assert_eq!(pick_entity_at_cursor(&candidates, Pos2::new(110.0, 110.0)), Some(0));
+        assert_eq!(pick_entity_at_cursor(&candidates, Pos2::new(400.0, 400.0)), None);
     }
 }
