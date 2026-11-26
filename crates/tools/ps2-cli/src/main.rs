@@ -4,7 +4,9 @@ use std::process::ExitCode;
 
 use ps2_cli::args::{parse_args, usage, Command};
 use ps2_cli::builder::build_and_verify;
-use ps2_cli::cook_cmd::{run_cook_audio, run_cook_mesh, run_cook_tex, run_iso, run_pack};
+use ps2_cli::cook_cmd::{
+    run_cook_audio, run_cook_font, run_cook_mesh, run_cook_tex, run_iso, run_pack,
+};
 use ps2_cli::doctor::run_doctor;
 use ps2_cli::runner::run_in_emulator;
 use ps2_cli::scaffold::{scaffold_project, ProjectTemplate};
@@ -120,6 +122,11 @@ fn main() -> ExitCode {
             output,
             looping,
         } => print_result(run_cook_audio(&input, &output, looping)),
+        Command::CookFont {
+            input,
+            output,
+            size,
+        } => print_result(run_cook_font(&input, &output, size)),
         Command::Pack { output, inputs } => print_result(run_pack(&output, &inputs)),
         Command::Iso {
             boot_elf,

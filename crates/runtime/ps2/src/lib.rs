@@ -11,8 +11,8 @@ pub use ps2_macros::{main, script};
 #[doc(hidden)]
 pub mod __rt {
     pub use crate::rt::{
-        boot_and_run, debug_line_fmt, draw_text_fmt, halt_forever, run_headless_frames, with_app,
-        ScriptType,
+        boot_and_run, debug_line_fmt, draw_font_fmt, draw_text_fmt, halt_forever,
+        run_headless_frames, with_app, ScriptType,
     };
 }
 
@@ -30,8 +30,9 @@ pub mod raw {
 /// Draws formatted HUD text onto the screen with zero heap allocation.
 ///
 /// Forms:
-/// - `text!(x, y, "FPS: {:.1}", fps());` (default `WHITE`)
+/// - `text!(x, y, "FPS: {:.1}", fps());` (default built-in font + `WHITE`)
 /// - `text!(x, y, CYAN, "RAM: {} KB", free_ram_kb());`
+/// - `text!(font, x, y, WHITE, "Olá {}!", nome);` (custom `.ttf`/`.ps2font` with PT-BR UTF-8)
 #[macro_export]
 macro_rules! text {
     ($x:expr, $y:expr, $fmt:literal $(, $arg:expr)* $(,)?) => {
@@ -47,6 +48,41 @@ macro_rules! text {
             ($x) as f32,
             ($y) as f32,
             $color,
+            ::core::format_args!($fmt $(, $arg)*),
+        )
+    };
+    ($font:expr, $x:expr, $y:expr, $color:expr, $fmt:literal $(, $arg:expr)* $(,)?) => {
+        $crate::__rt::draw_font_fmt(
+            $font,
+            ($x) as f32,
+            ($y) as f32,
+            $color,
+            false,
+            ::core::format_args!($fmt $(, $arg)*),
+        )
+    };
+}
+
+/// Draws formatted text with drop shadow using any loaded [`crate::prelude::FontHandle`].
+#[macro_export]
+macro_rules! text_shadow {
+    ($x:expr, $y:expr, $color:expr, $fmt:literal $(, $arg:expr)* $(,)?) => {
+        $crate::__rt::draw_font_fmt(
+            $crate::prelude::FontHandle::DEFAULT,
+            ($x) as f32,
+            ($y) as f32,
+            $color,
+            true,
+            ::core::format_args!($fmt $(, $arg)*),
+        )
+    };
+    ($font:expr, $x:expr, $y:expr, $color:expr, $fmt:literal $(, $arg:expr)* $(,)?) => {
+        $crate::__rt::draw_font_fmt(
+            $font,
+            ($x) as f32,
+            ($y) as f32,
+            $color,
+            true,
             ::core::format_args!($fmt $(, $arg)*),
         )
     };

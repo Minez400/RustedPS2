@@ -19,6 +19,7 @@ pub enum AssetKind {
     Texture = 2,
     AudioVag = 3,
     Scene = 4,
+    Font = 5,
 }
 
 impl AssetKind {
@@ -29,6 +30,7 @@ impl AssetKind {
             2 => Some(Self::Texture),
             3 => Some(Self::AudioVag),
             4 => Some(Self::Scene),
+            5 => Some(Self::Font),
             _ => None,
         }
     }

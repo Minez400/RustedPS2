@@ -6,6 +6,7 @@ license.workspace = true
 description = "Pure-Rust offline PS2 asset cooker: glTF->.ps2mesh, PNG->CLUT/Swizzled .ps2tex, WAV->SPU2 .vag, .rpak, and bootable PS2 .iso"
 
 [dependencies]
+fontdue = "0.9.5"
 gltf = "1.4"
 hound = "3.5"
 image = { version = "0.25", default-features = false, features = ["png", "bmp", "tga", "jpeg"] }

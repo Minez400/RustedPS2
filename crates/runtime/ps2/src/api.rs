@@ -1,6 +1,7 @@
 //! Ultra-ergonomic free-function API exposed via `ps2::prelude::*`.
 
 use ps2_engine::app::{EngineError, ResolutionReport};
+use ps2_engine::custom_font::FontHandle;
 use ps2_engine::ecs::EntityId;
 use ps2_engine::scene::SceneId;
 use ps2_engine::sprite::SpriteParams;
@@ -323,4 +324,9 @@ pub fn draw_sprite_ex(tex: TextureHandle, params: SpriteParams) {
 #[inline]
 pub fn draw_nine_slice(tex: TextureHandle, x: f32, y: f32, w: f32, h: f32, border: f32) {
     rt::with_app(|app| app.draw_nine_slice(tex, x, y, w, h, border));
+}
+
+#[inline]
+pub fn measure_text(font: FontHandle, scale: f32, msg: &str) -> (f32, f32) {
+    rt::with_app(|app| app.measure_text(font, scale, msg))
 }

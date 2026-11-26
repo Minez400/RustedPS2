@@ -4,6 +4,7 @@ use core::cell::UnsafeCell;
 use core::fmt::Arguments;
 
 use ps2_engine::app::{AppConfig, Ps2App};
+use ps2_engine::custom_font::{FontHandle, TextStyle};
 use ps2_formats::Rgba32;
 use ps2_hal::critical::{self, without_interrupts};
 
@@ -164,6 +165,24 @@ pub fn advance_frame() -> bool {
 #[inline]
 pub fn draw_text_fmt(x: f32, y: f32, color: Rgba32, args: Arguments<'_>) {
     with_app(|app| app.text_fmt(x, y, color, args));
+}
+
+#[inline]
+pub fn draw_font_fmt(font: FontHandle, x: f32, y: f32, color: Rgba32, shadow: bool, args: Arguments<'_>) {
+    let formatted = ps2_engine::fmt_stack::format_stack::<192>(args);
+    with_app(|app| {
+        app.draw_font_text_styled(
+            font,
+            x,
+            y,
+            TextStyle {
+                color,
+                shadow,
+                ..TextStyle::default()
+            },
+            formatted.as_str(),
+        );
+    });
 }
 
 #[inline]

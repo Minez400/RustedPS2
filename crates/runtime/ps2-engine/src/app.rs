@@ -18,6 +18,9 @@ use ps2_io::spu2::Spu2Manager;
 use ps2_vu::math::Vec4;
 
 use crate::camera::Camera;
+use crate::custom_font::{
+    FontCache, FontDrawDesc, FontError, FontHandle, TextAlign, TextStyle, MAX_FONT_SLOTS,
+};
 use crate::ecs::{EntityId, MeshComponent, World};
 use crate::fmt_stack::{format_stack, StackWriter};
 use crate::font::{bake_swizzled_font_atlas, FONT_ATLAS_H, FONT_ATLAS_W};
@@ -164,6 +167,7 @@ pub struct Ps2App {
     font_tex0: u64,
     default_cube_tex0: u64,
     textures: TextureCache<32>,
+    fonts: FontCache<MAX_FONT_SLOTS>,
     debug_lines: [StackWriter<96>; MAX_DEBUG_LINES],
     debug_line_count: usize,
     overlay_started: bool,
@@ -236,6 +240,7 @@ impl Ps2App {
             font_tex0: 0,
             default_cube_tex0: 0,
             textures: TextureCache::new(),
+            fonts: FontCache::new(),
             debug_lines: [StackWriter::new(); 6],
             debug_line_count: 0,
             overlay_started: false,
@@ -461,6 +466,7 @@ impl Ps2App {
 
         if layout.textures_invalidated {
             self.textures.clear_all();
+            self.fonts.clear_all();
             self.upload_builtin_system_textures();
         }
 
@@ -628,6 +634,140 @@ impl Ps2App {
                 tint: Rgba32::WHITE,
             },
         );
+    }
+
+    pub fn load_font_bytes(&mut self, name: &str, ps2font_bytes: &[u8]) -> Result<FontHandle, FontError> {
+        self.fonts.load_ps2font_bytes(
+            name,
+            ps2font_bytes,
+            false,
+            &mut self.textures,
+            &mut self.vram,
+            &mut self.staging.cube_clut,
+        )
+    }
+
+    pub fn load_font_pinned(&mut self, name: &str, ps2font_bytes: &[u8]) -> Result<FontHandle, FontError> {
+        self.fonts.load_ps2font_bytes(
+            name,
+            ps2font_bytes,
+            true,
+            &mut self.textures,
+            &mut self.vram,
+            &mut self.staging.cube_clut,
+        )
+    }
+
+    #[inline]
+    pub fn measure_text(&self, font: FontHandle, scale: f32, msg: &str) -> (f32, f32) {
+        self.fonts.measure(font, scale, msg)
+    }
+
+    pub fn draw_font_text(
+        &mut self,
+        font: FontHandle,
+        x: f32,
+        y: f32,
+        scale: f32,
+        color: Rgba32,
+        msg: &str,
+    ) {
+        self.ensure_overlay();
+        self.fonts.emit_text(
+            &mut self.pkt,
+            &self.ui,
+            &self.textures,
+            self.font_tex0,
+            FontDrawDesc {
+                handle: font,
+                x,
+                y,
+                scale,
+                align: TextAlign::Left,
+                color,
+                text: msg,
+            },
+            Self::flush_gif_if_needed,
+        );
+    }
+
+    pub fn draw_font_text_styled(
+        &mut self,
+        font: FontHandle,
+        x: f32,
+        y: f32,
+        style: TextStyle,
+        msg: &str,
+    ) {
+        self.ensure_overlay();
+        if style.shadow {
+            let shadow_col = Rgba32::new(0, 0, 0, (style.color.a / 2).max(0x20));
+            self.fonts.emit_text(
+                &mut self.pkt,
+                &self.ui,
+                &self.textures,
+                self.font_tex0,
+                FontDrawDesc {
+                    handle: font,
+                    x: x + 2.0 * style.scale,
+                    y: y + 2.0 * style.scale,
+                    scale: style.scale,
+                    align: style.align,
+                    color: shadow_col,
+                    text: msg,
+                },
+                Self::flush_gif_if_needed,
+            );
+        }
+        self.fonts.emit_text(
+            &mut self.pkt,
+            &self.ui,
+            &self.textures,
+            self.font_tex0,
+            FontDrawDesc {
+                handle: font,
+                x,
+                y,
+                scale: style.scale,
+                align: style.align,
+                color: style.color,
+                text: msg,
+            },
+            Self::flush_gif_if_needed,
+        );
+    }
+
+    pub fn draw_font_text_shadow(
+        &mut self,
+        font: FontHandle,
+        x: f32,
+        y: f32,
+        color: Rgba32,
+        msg: &str,
+    ) {
+        self.draw_font_text_styled(
+            font,
+            x,
+            y,
+            TextStyle {
+                color,
+                shadow: true,
+                ..TextStyle::default()
+            },
+            msg,
+        );
+    }
+
+    pub fn draw_font_text_fmt(
+        &mut self,
+        font: FontHandle,
+        x: f32,
+        y: f32,
+        color: Rgba32,
+        args: Arguments<'_>,
+    ) {
+        let formatted = format_stack::<192>(args);
+        self.draw_font_text(font, x, y, 1.0, color, formatted.as_str());
     }
 
     pub fn text(&mut self, x: f32, y: f32, color: Rgba32, msg: &str) {

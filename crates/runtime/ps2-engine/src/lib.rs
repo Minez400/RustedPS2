@@ -3,6 +3,7 @@
 pub mod app;
 pub mod camera;
 pub mod collision;
+pub mod custom_font;
 pub mod ecs;
 pub mod fmt_stack;
 pub mod font;

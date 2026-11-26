@@ -34,6 +34,11 @@ pub enum Command {
         output: PathBuf,
         looping: bool,
     },
+    CookFont {
+        input: PathBuf,
+        output: PathBuf,
+        size: u16,
+    },
     Pack {
         output: PathBuf,
         inputs: Vec<PathBuf>,
@@ -76,6 +81,7 @@ pub fn usage() -> &'static str {
        rps2 cook-tex <in.png> <out.ps2tex> [--psm psmt8|psmt4|psmct32]\n\
        rps2 cook-mesh <in.glb> <out.ps2mesh>\n\
        rps2 cook-audio <in.wav> <out.vag> [--loop]\n\
+       rps2 cook-font <in.ttf|otf> <out.ps2font> [--size 20]\n\
        rps2 pack <out.rpak> <asset1> [asset2 ...]\n\
        rps2 iso <boot.elf> <out.iso> [--vmode ntsc|pal] [--pack <file>]..."
 }
@@ -112,6 +118,7 @@ pub fn parse_args<S: AsRef<str>>(raw: &[S]) -> Result<Command, CliError> {
         "cook-tex" => parse_cook_tex(rest),
         "cook-mesh" => parse_cook_mesh(rest),
         "cook-audio" => parse_cook_audio(rest),
+        "cook-font" => parse_cook_font(rest),
         "pack" => parse_pack(rest),
         "iso" => parse_iso(rest),
         other => Err(CliError::UnknownCommand(other.to_string())),
@@ -227,6 +234,36 @@ fn parse_cook_audio(args: &[&str]) -> Result<Command, CliError> {
         input: pos.remove(0),
         output: pos.remove(0),
         looping,
+    })
+}
+
+fn parse_cook_font(args: &[&str]) -> Result<Command, CliError> {
+    let mut pos = Vec::new();
+    let mut size: u16 = 20;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i] {
+            "--size" => {
+                i += 1;
+                let Some(&val) = args.get(i) else {
+                    return Err(CliError::MissingArgument("<pixels>"));
+                };
+                size = val
+                    .parse::<u16>()
+                    .map_err(|_| CliError::UnknownFlag(val.to_string()))?;
+            }
+            flag if flag.starts_with("--") => return Err(CliError::UnknownFlag(flag.to_string())),
+            p => pos.push(PathBuf::from(p)),
+        }
+        i += 1;
+    }
+    if pos.len() < 2 {
+        return Err(CliError::MissingArgument("<in.ttf|otf> <out.ps2font>"));
+    }
+    Ok(Command::CookFont {
+        input: pos.remove(0),
+        output: pos.remove(0),
+        size,
     })
 }
 

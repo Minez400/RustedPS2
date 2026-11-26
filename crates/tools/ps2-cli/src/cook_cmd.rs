@@ -2,6 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use ps2_cooker::audio::cook_wav_file_to_vag;
+use ps2_cooker::font::cook_ttf_file_to_ps2font;
 use ps2_cooker::iso::{build_ps2_iso, IsoFile, Ps2IsoConfig, Ps2VideoStandard};
 use ps2_cooker::mesh::cook_gltf_file_to_ps2mesh;
 use ps2_cooker::rpak::{pack_rpak, RpakInput};
@@ -62,12 +63,27 @@ pub fn run_cook_audio(input: &Path, output: &Path, looping: bool) -> Result<Stri
     ))
 }
 
+pub fn run_cook_font(input: &Path, output: &Path, size: u16) -> Result<String, String> {
+    let cooked = cook_ttf_file_to_ps2font(input, size, true)?;
+    fs::write(output, &cooked.bytes)
+        .map_err(|e| format!("failed to write '{}': {e}", output.display()))?;
+    Ok(format!(
+        "Cooked font {} ({} glyphs, {}x{} atlas, {} bytes)",
+        output.display(),
+        cooked.glyphs.len(),
+        cooked.atlas_width,
+        cooked.atlas_height,
+        cooked.bytes.len()
+    ))
+}
+
 fn infer_asset_kind(path: &Path) -> AssetKind {
     match path.extension().and_then(|e| e.to_str()).unwrap_or("") {
         "ps2mesh" => AssetKind::Mesh,
         "ps2tex" => AssetKind::Texture,
         "vag" => AssetKind::AudioVag,
         "ps2scene" => AssetKind::Scene,
+        "ps2font" => AssetKind::Font,
         _ => AssetKind::Raw,
     }
 }
