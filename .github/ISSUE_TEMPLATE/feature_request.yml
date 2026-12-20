@@ -1,26 +1,26 @@
-name: Sugestão de Recurso
-description: Proponha uma nova API, otimização de hardware, driver IOP ou exemplo para o RustedPS2.
+name: Feature Request
+description: Propose a new API, hardware optimization, IOP driver, or example for RustedPS2.
 title: "[feat]: "
 labels: ["enhancement"]
 body:
   - type: textarea
     id: problem
     attributes:
-      label: Problema ou oportunidade
-      description: Qual limitação atual ou caso de uso esta melhoria resolve?
+      label: Problem or Motivation
+      description: What limitation or use case does this improvement address?
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
-      label: Proposta técnica
-      description: Descreva a API, crate afetado (`ps2`, `ps2-engine`, `iop/*`, `ps2-cli`, etc.) e impacto em RAM/VRAM/IOP.
+      label: Proposed Solution
+      description: Describe the API, affected crate(s) (`ps2`, `ps2-engine`, `iop/*`, `ps2-cli`, etc.), and RAM/VRAM/IOP impact.
     validations:
       required: true
   - type: checkboxes
     id: checks
     attributes:
-      label: Alinhamento com o hardware
+      label: Hardware Alignment
       options:
-        - label: Mantém crates runtime `#![no_std]` e zero-alloc (sem `f64` no EE).
-        - label: Respeita os limites de arquitetura modular de `CONSTRAINTS.md`.
+        - label: Keeps runtime crates `#![no_std]` and zero-alloc (zero `f64` on EE).
+        - label: Respects the modular architecture limits in `CONSTRAINTS.md`.

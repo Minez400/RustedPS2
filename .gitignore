@@ -1,6 +1,7 @@
-# Rust build artifacts
+# Rust build artifacts & release bundles
 target/
 **/target/
+dist/
 **/*.rs.bk
 *.pdb
 

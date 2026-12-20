@@ -1,47 +1,47 @@
-name: Relatório de Bug
-description: Reporte um travamento, falha gráfica/áudio, erro de build ou regressão no RustedPS2.
+name: Bug Report
+description: Report a crash, rendering/audio issue, build error, or regression in RustedPS2.
 title: "[bug]: "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Obrigado por ajudar a melhorar o **RustedPS2**! Preencha as informações abaixo para facilitar o diagnóstico.
+        Thanks for helping improve **RustedPS2**! Please fill out the details below so we can diagnose the issue quickly.
   - type: textarea
     id: summary
     attributes:
-      label: Descrição do problema
-      description: O que aconteceu e qual era o comportamento esperado?
+      label: Problem Description
+      description: What happened and what did you expect to happen?
     validations:
       required: true
   - type: dropdown
     id: environment
     attributes:
-      label: Onde ocorreu?
+      label: Environment
       options:
-        - PCSX2 (Emulador)
-        - PlayStation 2 Fat (Hardware Real)
-        - PlayStation 2 Slim (Hardware Real)
-        - Host (Build / CLI / Testes)
+        - PCSX2 (Emulator)
+        - PlayStation 2 Fat (Real Hardware)
+        - PlayStation 2 Slim (Real Hardware)
+        - Host (Build / CLI / Tests)
     validations:
       required: true
   - type: textarea
     id: repro
     attributes:
-      label: Passos para reproduzir
+      label: Steps to Reproduce
       placeholder: |
-        1. Execute `rps2 run examples/... --release`
-        2. Pressione ...
-        3. Veja o erro ...
+        1. Run `rps2 run examples/... --release`
+        2. Press ...
+        3. Observe the error ...
     validations:
       required: true
   - type: textarea
     id: logs
     attributes:
-      label: Logs (PCSX2, Panic Screen ou terminal)
+      label: Logs (PCSX2 console, Panic Screen, or terminal output)
       render: text
   - type: input
     id: versions
     attributes:
-      label: Versões (OS, Rust nightly/stable, PCSX2, commit)
+      label: Versions (OS, Rust nightly/stable, PCSX2, commit)
       placeholder: "Windows 11, rustc nightly-..., PCSX2 v2.x"

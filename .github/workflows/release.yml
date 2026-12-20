@@ -1,0 +1,64 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-binaries:
+    name: Build (${{ matrix.target_label }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target_label: windows-x86_64
+            ext: .exe
+          - os: ubuntu-latest
+            target_label: linux-x86_64
+            ext: ""
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build release CLI & ELF checker
+        run: cargo build --release --bin rps2 --bin ps2-elf-check
+
+      - name: Package Windows archive
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $pkg = "dist/rustedps2-${{ github.ref_name }}-${{ matrix.target_label }}"
+          New-Item -ItemType Directory -Force -Path $pkg | Out-Null
+          Copy-Item target/release/rps2.exe $pkg/
+          Copy-Item target/release/ps2-elf-check.exe $pkg/
+          Copy-Item README.md, LICENSE-MIT, LICENSE-APACHE $pkg/
+          Compress-Archive -Path "$pkg/*" -DestinationPath "$pkg.zip" -Force
+
+      - name: Package Linux archive
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          mkdir -p dist/rustedps2-${{ github.ref_name }}-${{ matrix.target_label }}
+          cp target/release/rps2 target/release/ps2-elf-check dist/rustedps2-${{ github.ref_name }}-${{ matrix.target_label }}/
+          cp README.md LICENSE-MIT LICENSE-APACHE dist/rustedps2-${{ github.ref_name }}-${{ matrix.target_label }}/
+          tar -czf dist/rustedps2-${{ github.ref_name }}-${{ matrix.target_label }}.tar.gz -C dist rustedps2-${{ github.ref_name }}-${{ matrix.target_label }}
+
+      - name: Upload release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.zip
+            dist/*.tar.gz
+          generate_release_notes: true

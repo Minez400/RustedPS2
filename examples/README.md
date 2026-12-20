@@ -1,43 +1,43 @@
-# Exemplos — RustedPS2 SDK
+# Examples — RustedPS2 SDK
 
-Todos os **13 projetos** em `examples/` compilam em Rust puro `#![no_std]` para MIPS R5900 (`mipsel-sony-ps2-llvm`) e são validados automaticamente por `rps2 verify`.
+All **13 projects** in `examples/` are written in pure `#![no_std]` Rust targeting MIPS R5900 (`mipsel-sony-ps2-llvm`) and validated with `ps2-elf-check` via `rps2 verify`.
 
-Para compilar e abrir qualquer exemplo no PCSX2 direto da raiz do repositório:
+Build and launch any example directly in PCSX2 from the repository root:
 
 ```powershell
-rps2 run examples/<nome> --release
+rps2 run examples/<name> --release
 ```
 
 ---
 
-## 🎮 Jogos Completos
+## Games
 
-| Exemplo | Descrição | Destaques Técnicos |
+| Example | Description | Highlights |
 |---|---|---|
-| **[cube-jumper](cube-jumper/)** | Plataforma 3D multi-fase (3 fases) com salto duplo, dash, trampolins, blocos magmáticos e medalhas. | Arquitetura modular (`src/levels/`, `src/models/`), 10 texturas `128×128` `PSMT8`, Totens de Checkpoint 3D, Altar da Meta, Fog GS, áudio `Synth`, Memory Card (`SaveSlot` + ícone 3D `cube_jumper.ico`). |
-| **[dino-runner](dino-runner/)** | Endless runner 2D fiel ao Google Chrome Dino (`offline.js`). | Atlas white-ink com inversão Dia/Noite real no GS, 7 fases da Lua, colisão multi-hitbox do Chromium, som 8-bit SPU2 (`Synth`), menu inicial minimalista (`Iniciar`/`Configurações`/`Sair`) e ícone 3D voxel do T-Rex (`dino.ico`) no Memory Card. |
-| **[cube-clicker](cube-clicker/)** | Jogo incremental estilo Cookie Clicker inspirado no visual do PS2 OSDSYS. | Cubo translúcido 3D, orbes orbitais, loja, conquistas e áudio sintetizado nativo via `Synth`. |
+| **[cube-jumper](cube-jumper/)** | 3-stage 3D platformer with double jump, dash, bounce pads, magma blocks, and medals. | Modular `src/levels/` & `src/models/`, 10 `128×128` `PSMT8` textures, 3D Checkpoint Totems, Goal Altar, GS Fog, `Synth` audio, and Memory Card (`SaveSlot` + 3D `cube_jumper.ico`). |
+| **[dino-runner](dino-runner/)** | Faithful 2D Chrome Dino (`offline.js`) endless runner. | White-ink atlas with real GS Day/Night inversion, 7 Moon phases, Chromium multi-hitbox collision, 8-bit SPU2 audio (`Synth`), minimalist start menu, and voxel T-Rex 3D Memory Card icon (`dino.ico`). |
+| **[cube-clicker](cube-clicker/)** | Incremental clicker inspired by the PS2 OSDSYS aesthetic. | Translucent 3D cube, orbiting spheres, shop, achievements, and native `Synth` sound effects. |
 
 ---
 
-## 🧊 3D, Gráficos & Engine
+## 3D, Graphics & Engine
 
-| Exemplo | Descrição | Destaques Técnicos |
+| Example | Description | Highlights |
 |---|---|---|
-| **[engine-demo](engine-demo/)** | Vitrine interativa das funcionalidades 2D/3D do motor. | Primitivas 3D, materiais, fog, luz pontual, sombras, `ps2::physics`, `FollowCamera`, `RenderTarget` PIP, `UiMenu`, `Synth`, `SaveSlot` e `Debug` 3D. |
-| **[cube-3d](cube-3d/)** | Cena 3D leve com câmera orbital e iluminação direcional. | VU1/GS, `Entity` fluente e rotação suave em 60 FPS. |
-| **[raytracer-room](raytracer-room/)** | Raytracer em tempo real renderizado na CPU Emotion Engine. | Escrita direta em textura dinâmica `PSMCT32` na VRAM do GS. |
+| **[engine-demo](engine-demo/)** | Interactive showcase of the 2D/3D engine features. | 3D primitives, materials, fog, point light, shadows, `ps2::physics`, `FollowCamera`, `RenderTarget` PIP, `UiMenu`, `Synth`, `SaveSlot`, and 3D `Debug` overlay. |
+| **[cube-3d](cube-3d/)** | Lightweight 3D scene with orbital camera and directional lighting. | VU1/GS pipeline, fluent `Entity` builder, smooth 60 FPS rotation. |
+| **[raytracer-room](raytracer-room/)** | Real-time CPU raytracer running on the Emotion Engine. | Direct pixel writes into a dynamic `PSMCT32` GS texture in VRAM. |
 
 ---
 
-## 🛠️ Sistema, I/O, Drivers IOP & Internet
+## System, I/O, IOP Drivers & Networking
 
-| Exemplo | Descrição | Destaques Técnicos |
+| Example | Description | Highlights |
 |---|---|---|
-| **[ps2-browser](ps2-browser/)** | Navegador web nativo para PlayStation 2. | **HTTPS TLS 1.3** (`ps2-tls`), pilha TCP/IP `ps2-net`, DNS cache, cookies, abas, links clicáveis, `HtmlDocument` e imagens inline (`PNG`/`JPEG`/`BMP`/`TGA`). |
-| **[file-manager](file-manager/)** | Explorador de arquivos para todos os dispositivos do PS2. | `host:`, `mc0:`, `mc1:`, `mass:` (USB), `hdd0:`/`pfs0:` e `cdrom0:`. |
-| **[iop-tester](iop-tester/)** | Suíte de diagnóstico ao vivo dos 7 drivers IRX nativos em Rust. | Testa `rps2-core`, `rps2-dev9`, `rps2-smap`, `rps2-ata`, `rps2-usb` e `rps2-audio`. |
-| **[ps2-chat](ps2-chat/)** | Chat TCP E2EE (ChaCha20-Poly1305) + login Ed25519 sem senha no banco + cofre no MC vinculado ao MAC. | `ps2::net`, `ps2-tls`, `SaveSlot`, `Synth` (SPU2), sprites pixel-art, fonte `.ps2font` PT-BR, servidor Python configurável (`commands.json`). |
-| **[ps2-media-player](ps2-media-player/)** | Player de áudio real (`.wav`, `.ads`, `.vag`) e vídeo (`.ps2vid`, `.avi` MJPEG + PCM sincronizado). | `Music` (SPU2 AutoDMA), `Ps2VidDemuxer`, `AviDemuxer`, `rps2 cook-video` (`.mp4` → `.ps2vid`), tela cheia e seek. |
-| **[pad-tester](pad-tester/)** | Visualizador completo de controles DualShock 2. | Botões digitais, analógicos com deadzone, pressão `0..=255` e motores de vibração. |
-| **[hello-ps2](hello-ps2/)** | Aplicação mínima de 12 linhas. | `#[ps2::main]`, texto formatado, FPS e telemetria de EE RAM / GS VRAM. |
+| **[ps2-browser](ps2-browser/)** | Native PlayStation 2 web browser. | **HTTPS TLS 1.3** (`ps2-tls`), `ps2-net` TCP/IP, DNS cache, cookies, tabs, clickable links, `HtmlDocument`, and inline images (`PNG`/`JPEG`/`BMP`/`TGA`). |
+| **[file-manager](file-manager/)** | File explorer across all PS2 storage devices. | `host:`, `mc0:`, `mc1:`, `mass:` (USB), `hdd0:`/`pfs0:`, and `cdrom0:`. |
+| **[iop-tester](iop-tester/)** | Live diagnostic suite for the 7 native Rust IOP drivers. | Tests `rps2-core`, `rps2-dev9`, `rps2-smap`, `rps2-ata`, `rps2-usb`, and `rps2-audio`. |
+| **[ps2-chat](ps2-chat/)** | E2EE TCP chat (ChaCha20-Poly1305) + passwordless Ed25519 login + MAC-bound MC vault. | `ps2::net`, `ps2-tls`, `SaveSlot`, `Synth` (SPU2), pixel-art sprites, `.ps2font`, bottom-docked 4-layer OSK, and configurable Python backend (`commands.json`). |
+| **[ps2-media-player](ps2-media-player/)** | Real audio (`.wav`, `.ads`, `.vag`) and video (`.ps2vid`, `.avi` MJPEG + PCM) player. | `Music` (SPU2 AutoDMA), `Ps2VidDemuxer`, `AviDemuxer`, `rps2 cook-video` (`.mp4` → `.ps2vid`), fullscreen toggle, and seek. |
+| **[pad-tester](pad-tester/)** | Full DualShock 2 controller visualizer. | Digital buttons, analog sticks with deadzone, `0..=255` pressure sensitivity, and dual rumble motors. |
+| **[hello-ps2](hello-ps2/)** | Minimal 12-line application. | `#[ps2::main]`, formatted text, FPS, and EE RAM / GS VRAM telemetry. |

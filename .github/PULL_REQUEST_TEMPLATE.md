@@ -1,15 +1,15 @@
-## Resumo
+## Summary
 
-Descreva de forma objetiva o que foi alterado e o motivo.
+Briefly describe what changed and why.
 
 ## Checklist (`CONSTRAINTS.md`)
 
-- [ ] `cargo clippy --workspace --all-targets -- -D warnings` passou com 0 avisos.
-- [ ] `cargo test --workspace` passou 100%.
-- [ ] Novos arquivos seguem arquitetura modular (sem monolitos > 400 linhas) e sem `todo!()` / `unimplemented!()`.
-- [ ] Se alterou código runtime/exemplos MIPS: `rps2 verify` (ou `rps2 build --release` + `ps2-elf-check`) passou com 0 símbolos `f64`.
-- [ ] Documentação e links relativos (`docs/`) atualizados, se aplicável.
+- [ ] `cargo clippy --workspace --all-targets -- -D warnings` passes with 0 warnings.
+- [ ] `cargo test --workspace` passes 100%.
+- [ ] New files follow modular architecture (< 400 lines) with no `todo!()` / `unimplemented!()`.
+- [ ] If runtime crates or examples changed: `rps2 verify` (or `rps2 build --release` + `ps2-elf-check`) passes with 0 `f64` symbols.
+- [ ] Documentation and relative links (`docs/`) updated if applicable.
 
-## Testes realizados
+## Verification
 
-Informe se foi testado em host, PCSX2 ou console real (Fat/Slim).
+Specify where this was tested (host, PCSX2, or real PS2 Fat/Slim).
