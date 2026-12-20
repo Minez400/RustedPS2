@@ -1,0 +1,21 @@
+[package]
+name = "ps2-io"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Pure-Rust PlayStation 2 SIF/RPC, DualShock 2 PADMAN, Memory Card, USB Mass, HDD/PFS, AUDSRV, IPU, and Net I/O"
+
+[dependencies]
+ps2-formats.workspace = true
+ps2-iop.workspace = true
+
+[target.'cfg(target_arch = "mips")'.dependencies]
+ps2-hal.workspace = true
+ps2-net.workspace = true
+
+[dev-dependencies]
+ps2-hal.workspace = true
+
+[lints]
+workspace = true

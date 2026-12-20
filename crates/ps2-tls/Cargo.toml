@@ -1,0 +1,13 @@
+[package]
+name = "ps2-tls"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Zero-allocation #![no_std] RFC 8446 TLS 1.3 client for PlayStation 2 (X25519, ChaCha20-Poly1305, AES-128-GCM, SHA-256)"
+
+[target.'cfg(target_arch = "mips")'.dependencies]
+ps2-hal.workspace = true
+
+[lints]
+workspace = true

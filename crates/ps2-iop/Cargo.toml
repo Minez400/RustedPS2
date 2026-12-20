@@ -1,0 +1,9 @@
+[package]
+name = "ps2-iop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Pure-Rust #![no_std] PlayStation 2 IOP (R3000A) module ABI, kernel bindings, MMIO maps, and EE-IOP transport protocol"
+
+[lints]
+workspace = true

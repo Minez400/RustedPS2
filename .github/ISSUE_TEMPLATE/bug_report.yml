@@ -1,0 +1,47 @@
+name: Relatório de Bug
+description: Reporte um travamento, falha gráfica/áudio, erro de build ou regressão no RustedPS2.
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Obrigado por ajudar a melhorar o **RustedPS2**! Preencha as informações abaixo para facilitar o diagnóstico.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Descrição do problema
+      description: O que aconteceu e qual era o comportamento esperado?
+    validations:
+      required: true
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Onde ocorreu?
+      options:
+        - PCSX2 (Emulador)
+        - PlayStation 2 Fat (Hardware Real)
+        - PlayStation 2 Slim (Hardware Real)
+        - Host (Build / CLI / Testes)
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Passos para reproduzir
+      placeholder: |
+        1. Execute `rps2 run examples/... --release`
+        2. Pressione ...
+        3. Veja o erro ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs (PCSX2, Panic Screen ou terminal)
+      render: text
+  - type: input
+    id: versions
+    attributes:
+      label: Versões (OS, Rust nightly/stable, PCSX2, commit)
+      placeholder: "Windows 11, rustc nightly-..., PCSX2 v2.x"

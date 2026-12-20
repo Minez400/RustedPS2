@@ -1,0 +1,18 @@
+[package]
+name = "rps2-dev9"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "RustedPS2 pure-Rust PlayStation 2 DEV9 / SPEED Expansion Bay IOP hardware driver (rps2-dev9.irx)"
+
+[dependencies]
+ps2-iop = { path = "../../crates/ps2-iop" }
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"

@@ -1,0 +1,18 @@
+[package]
+name = "rps2-audio"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "RustedPS2 pure-Rust SPU2 AutoDMA PCM audio streaming IOP IRX (AUDSRV SIFRPC compatible)"
+
+[dependencies]
+ps2-iop = { path = "../../crates/ps2-iop" }
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"

@@ -1,9 +1,33 @@
+# Rust build artifacts
 target/
 **/target/
 **/*.rs.bk
 *.pdb
+
+# PS2 build & runtime outputs
 *.iso
 *.elf
 *.rpak
+*.ps2
+*.sav
+
+# Temporary, log & editor files
+*.log
+*.bak
+*.tmp
+*.swp
+.env
+.env.*
+.vscode/
+.idea/
+
+# Python helper servers (e.g. examples/ps2-chat/server)
+__pycache__/
+*.py[cod]
+*.db
+*.sqlite
+*.sqlite3
+
+# OS metadata
 .DS_Store
 Thumbs.db

@@ -1,0 +1,34 @@
+{
+  "exit_commands": ["/exit", "/sair", "/quit"],
+  "exit_message": "Voce saiu do chat.",
+  "invisible_commands": ["/invisivel", "/ghost"],
+  "clear_commands": ["/clear", "/limpar"],
+  "help_commands": ["/help", "/ajuda"],
+  "custom_commands": {
+    "/regras": {
+      "reply": "Regras: seja legal e divirta-se no PS2!",
+      "broadcast": false,
+      "desc": "Mostra as regras da sala"
+    },
+    "/hora": {
+      "reply": "Hora do servidor: {time}",
+      "broadcast": false,
+      "desc": "Exibe a hora atual do servidor"
+    },
+    "/dado": {
+      "reply": "{user} rolou um dado: {random:1-6}!",
+      "broadcast": true,
+      "desc": "Rola um dado de 1 a 6 para a sala"
+    },
+    "/info": {
+      "reply": "Sala {room} | Online: {online} | RustedPS2 Chat",
+      "broadcast": false,
+      "desc": "Resumo da sala atual"
+    },
+    "/me": {
+      "reply": "* {user} {args}",
+      "broadcast": true,
+      "desc": "Envia uma acao (ex: /me esta jogando)"
+    }
+  }
+}

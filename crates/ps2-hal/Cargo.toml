@@ -1,0 +1,13 @@
+[package]
+name = "ps2-hal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Bare-metal PlayStation 2 Emotion Engine HAL (#![no_std]): GS, DMAC, GIF, Scratchpad, BIOS syscalls"
+
+[dependencies]
+ps2-formats.workspace = true
+
+[lints]
+workspace = true

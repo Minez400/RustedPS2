@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check-and-test:
+    name: Clippy & Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run Clippy (-D warnings)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run workspace unit & integration tests
+        run: cargo test --workspace
+
+  docs-links:
+    name: Check Markdown Links
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify relative markdown links
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+
+          root = pathlib.Path(".")
+          broken = []
+          link_re = re.compile(r"\[[^\]]+\]\(([^)#]+)(?:#[^)]*)?\)")
+          for md in sorted(root.rglob("*.md")):
+              if "target" in md.parts:
+                  continue
+              text = md.read_text(encoding="utf-8", errors="ignore")
+              for m in link_re.finditer(text):
+                  link = m.group(1).strip()
+                  if not link or re.match(r"^(https?:|mailto:|file:)", link):
+                      continue
+                  target = (md.parent / link).resolve()
+                  if not target.exists():
+                      broken.append((str(md), link))
+          if broken:
+              for src, link in broken:
+                  print(f"BROKEN LINK: {src} -> {link}")
+              sys.exit(1)
+          print("All relative markdown links are valid.")
+          PY

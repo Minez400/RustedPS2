@@ -1,0 +1,21 @@
+[package]
+name = "dino-runner"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "2D Google Chrome Dino style endless runner for PlayStation 2"
+
+[workspace]
+
+[dependencies]
+ps2 = { path = "../../crates/ps2" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[profile.dev]
+opt-level = 2
+panic = "abort"

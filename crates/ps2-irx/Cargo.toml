@@ -1,0 +1,9 @@
+[package]
+name = "ps2-irx"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Pure-Rust PlayStation 2 IOP relocatable module (.irx) packager and MIPS I verifier"
+
+[lints]
+workspace = true

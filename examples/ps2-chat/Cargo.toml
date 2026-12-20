@@ -1,0 +1,25 @@
+[package]
+name = "ps2-chat"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "PlayStation 2 TCP chat client (nome + IP do servidor) com historico em banco SQLite"
+
+[package.metadata.ps2]
+title_id = "SLUS_999.12"
+
+[workspace]
+
+[dependencies]
+ps2 = { path = "../../crates/ps2" }
+ps2-tls = { path = "../../crates/ps2-tls" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[profile.dev]
+opt-level = 2
+panic = "abort"

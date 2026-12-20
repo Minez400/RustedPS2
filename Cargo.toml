@@ -1,29 +1,45 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/shared/ps2-formats",
-    "crates/runtime/ps2-hal",
-    "crates/runtime/ps2-dma",
-    "crates/runtime/ps2-vu",
-    "crates/runtime/ps2-gs",
-    "crates/runtime/ps2-io",
-    "crates/runtime/ps2-engine",
-    "crates/runtime/ps2-macros",
-    "crates/runtime/ps2",
-    "crates/tools/ps2-elf-check",
-    "crates/tools/ps2-cooker",
-    "crates/tools/ps2-debug-bridge",
-    "crates/tools/ps2-cli",
-    "crates/studio/studio-core",
-    "crates/studio/studio-app",
+    "crates/ps2-formats",
+    "crates/ps2-hal",
+    "crates/ps2-dma",
+    "crates/ps2-vu",
+    "crates/ps2-gs",
+    "crates/ps2-io",
+    "crates/ps2-iop",
+    "crates/ps2-irx",
+    "crates/ps2-net",
+    "crates/ps2-tls",
+    "crates/ps2-engine",
+    "crates/ps2-macros",
+    "crates/ps2",
+    "crates/ps2-elf-check",
+    "crates/ps2-cooker",
+    "crates/ps2-debug-bridge",
+    "crates/ps2-cli",
 ]
 exclude = [
-    "crates/runtime/examples/hello-ps2",
-    "crates/runtime/examples/cube-3d",
-    "crates/runtime/examples/engine-demo",
-    "crates/runtime/examples/text-and-hud",
-    "crates/runtime/examples/layers-2d-3d",
-    "crates/runtime/examples/assets-and-save",
+    "examples/hello-ps2",
+    "examples/cube-3d",
+    "examples/engine-demo",
+    "examples/file-manager",
+    "examples/dino-runner",
+    "examples/iop-tester",
+    "examples/pad-tester",
+    "examples/ps2-browser",
+    "examples/raytracer-room",
+    "examples/cube-clicker",
+    "examples/cube-jumper",
+    "examples/ps2-chat",
+    "examples/ps2-media-player",
+    "iop/rps2-core",
+    "iop/rps2-dev9",
+    "iop/rps2-ips",
+    "iop/rps2-smap",
+    "iop/rps2-audio",
+    "iop/rps2-ata",
+    "iop/rps2-usb",
 ]
 
 [workspace.package]
@@ -32,8 +48,45 @@ edition = "2021"
 license = "MIT OR Apache-2.0"
 authors = ["RustedPS2 Contributors"]
 
+[workspace.dependencies]
+# Internal workspace crates
+ps2-formats = { path = "crates/ps2-formats" }
+ps2-hal = { path = "crates/ps2-hal" }
+ps2-dma = { path = "crates/ps2-dma" }
+ps2-vu = { path = "crates/ps2-vu" }
+ps2-gs = { path = "crates/ps2-gs" }
+ps2-io = { path = "crates/ps2-io" }
+ps2-iop = { path = "crates/ps2-iop" }
+ps2-irx = { path = "crates/ps2-irx" }
+ps2-net = { path = "crates/ps2-net" }
+ps2-tls = { path = "crates/ps2-tls" }
+ps2-engine = { path = "crates/ps2-engine" }
+ps2-macros = { path = "crates/ps2-macros" }
+ps2-elf-check = { path = "crates/ps2-elf-check" }
+ps2-cooker = { path = "crates/ps2-cooker" }
+ps2-debug-bridge = { path = "crates/ps2-debug-bridge" }
+
+# Offline tooling dependencies
+fontdue = "0.9.5"
+gltf = "1.4"
+hound = "3.5"
+image = { version = "0.25", default-features = false, features = ["png", "bmp", "tga", "jpeg"] }
+
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "warn"
 
 [workspace.lints.clippy]
-all = "warn"
+all = { level = "warn", priority = -1 }
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+
+[profile.dev]
+opt-level = 0
+debug = 1
+incremental = true
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

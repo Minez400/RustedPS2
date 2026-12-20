@@ -1,0 +1,24 @@
+[package]
+name = "cube-jumper"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Jogo de plataforma 3D com fisica firme, iluminacao dinamica e 3 fases para PlayStation 2"
+
+[package.metadata.ps2]
+title_id = "RPS2_0100"
+
+[workspace]
+
+[dependencies]
+ps2 = { path = "../../crates/ps2" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[profile.dev]
+opt-level = 2
+panic = "abort"

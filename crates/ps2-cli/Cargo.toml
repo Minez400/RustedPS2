@@ -1,0 +1,23 @@
+[package]
+name = "ps2-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Unified RustedPS2 command-line tool (rps2 doctor/new/build/check-elf/run/dev/inspect)"
+
+[[bin]]
+name = "rps2"
+path = "src/main.rs"
+
+[dependencies]
+image.workspace = true
+ps2-cooker.workspace = true
+ps2-debug-bridge.workspace = true
+ps2-elf-check.workspace = true
+ps2-formats.workspace = true
+ps2-io.workspace = true
+ps2-irx.workspace = true
+
+[lints]
+workspace = true

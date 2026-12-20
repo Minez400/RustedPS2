@@ -1,0 +1,22 @@
+[package]
+name = "ps2-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Zero-allocation #![no_std] 2D/3D PlayStation 2 game engine (ECS, layers, UI, audio, particles)"
+
+[dependencies]
+ps2-dma.workspace = true
+ps2-formats.workspace = true
+ps2-gs.workspace = true
+ps2-hal.workspace = true
+ps2-io.workspace = true
+ps2-vu.workspace = true
+
+[dev-dependencies]
+image.workspace = true
+ps2-cooker.workspace = true
+
+[lints]
+workspace = true

@@ -71,8 +71,8 @@ SECTIONS
     _end = .;
     __heap_start = .;
 
-    /* Reserve 256 KB stack at top of 32 MB EE RAM (16-byte aligned) */
-    __stack_size = 0x00040000;
+    /* Reserve 512 KB stack at top of 32 MB EE RAM (16-byte aligned) */
+    __stack_size = 0x00080000;
     __stack_top  = 0x01FFFF00;
     __stack_base = __stack_top - __stack_size;
     __heap_size  = __stack_base - __heap_start;

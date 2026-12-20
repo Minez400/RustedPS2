@@ -1,0 +1,24 @@
+[package]
+name = "cube-clicker"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Cookie Clicker 3D inspirado no cubo de cristal e nos monolitos da inicializacao do PlayStation 2"
+
+[package.metadata.ps2]
+title_id = "RPS2_0099"
+
+[workspace]
+
+[dependencies]
+ps2 = { path = "../../crates/ps2" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[profile.dev]
+opt-level = 2
+panic = "abort"
