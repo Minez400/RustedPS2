@@ -12,6 +12,7 @@ Bem-vindo à documentação oficial do **RustedPS2**, um SDK modular em **Rust p
 ### 🏛️ Arquitetura & Hardware
 * ⚙️ **[Arquitetura & Hardware do PS2](architecture.md)**: Os 17 crates do workspace + 7 drivers IRX nativos em Rust, pipeline EE → VU1 → GIF → GS, mapa de memória (32 MB EE RAM, 16 KB Scratchpad, 4 MB VRAM, 2 MB SPU2), Crash Handlers e stack de rede nativo.
 * 🗺️ **[Roadmap Mestre do RustedPS2](ROADMAP_RUSTEDPS2.md)**: Plano de evolução contínua do SDK, drivers IOP próprios e testes em hardware real.
+* 🎯 **[Plano da Próxima Versão (`v0.2.0`)](NEXT_VERSION_V020.md)**: Auditoria real da `v0.1.0` com prioridades de ergonomia, rede/TLS, modularização, compliance e releases.
 
 ### 📚 Referência de APIs (por Módulo)
 <a id="referencia-de-apis"></a>
