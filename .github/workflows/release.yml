@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to build & upload assets for (e.g. v0.1.0)"
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -17,48 +23,82 @@ jobs:
       matrix:
         include:
           - os: windows-latest
+            rust_target: x86_64-pc-windows-msvc
             target_label: windows-x86_64
             ext: .exe
+            archive_fmt: zip
           - os: ubuntu-latest
+            rust_target: x86_64-unknown-linux-gnu
             target_label: linux-x86_64
             ext: ""
+            archive_fmt: tar.gz
+          - os: macos-latest
+            rust_target: aarch64-apple-darwin
+            target_label: macos-aarch64
+            ext: ""
+            archive_fmt: tar.gz
+          - os: macos-latest
+            rust_target: x86_64-apple-darwin
+            target_label: macos-x86_64
+            ext: ""
+            archive_fmt: tar.gz
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
 
       - name: Cache Cargo registry and target
         uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target_label }}
 
       - name: Build release CLI & ELF checker
-        run: cargo build --release --bin rps2 --bin ps2-elf-check
+        run: cargo build --release --target ${{ matrix.rust_target }} --bin rps2 --bin ps2-elf-check
 
       - name: Package Windows archive
-        if: matrix.os == 'windows-latest'
+        if: matrix.archive_fmt == 'zip'
         shell: pwsh
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          $pkg = "dist/rustedps2-${{ github.ref_name }}-${{ matrix.target_label }}"
+          $pkg = "dist/rustedps2-$env:TAG-${{ matrix.target_label }}"
           New-Item -ItemType Directory -Force -Path $pkg | Out-Null
-          Copy-Item target/release/rps2.exe $pkg/
-          Copy-Item target/release/ps2-elf-check.exe $pkg/
+          Copy-Item "target/${{ matrix.rust_target }}/release/rps2.exe" $pkg/
+          Copy-Item "target/${{ matrix.rust_target }}/release/ps2-elf-check.exe" $pkg/
           Copy-Item README.md, LICENSE-MIT, LICENSE-APACHE $pkg/
-          Compress-Archive -Path "$pkg/*" -DestinationPath "$pkg.zip" -Force
+          $zip = "$pkg.zip"
+          Compress-Archive -Path "$pkg/*" -DestinationPath $zip -Force
+          $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
+          "$hash  $(Split-Path -Leaf $zip)" | Set-Content -Path "dist/SHA256SUMS-${{ matrix.target_label }}.txt" -Encoding ascii
 
-      - name: Package Linux archive
-        if: matrix.os == 'ubuntu-latest'
+      - name: Package Unix archive (Linux / macOS)
+        if: matrix.archive_fmt == 'tar.gz'
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          mkdir -p dist/rustedps2-${{ github.ref_name }}-${{ matrix.target_label }}
-          cp target/release/rps2 target/release/ps2-elf-check dist/rustedps2-${{ github.ref_name }}-${{ matrix.target_label }}/
-          cp README.md LICENSE-MIT LICENSE-APACHE dist/rustedps2-${{ github.ref_name }}-${{ matrix.target_label }}/
-          tar -czf dist/rustedps2-${{ github.ref_name }}-${{ matrix.target_label }}.tar.gz -C dist rustedps2-${{ github.ref_name }}-${{ matrix.target_label }}
+          PKG="rustedps2-${TAG}-${{ matrix.target_label }}"
+          mkdir -p "dist/${PKG}"
+          cp "target/${{ matrix.rust_target }}/release/rps2" "dist/${PKG}/"
+          cp "target/${{ matrix.rust_target }}/release/ps2-elf-check" "dist/${PKG}/"
+          cp README.md LICENSE-MIT LICENSE-APACHE "dist/${PKG}/"
+          chmod +x "dist/${PKG}/rps2" "dist/${PKG}/ps2-elf-check"
+          tar -czf "dist/${PKG}.tar.gz" -C dist "${PKG}"
+          if command -v sha256sum >/dev/null 2>&1; then
+            (cd dist && sha256sum "${PKG}.tar.gz" > "SHA256SUMS-${{ matrix.target_label }}.txt")
+          else
+            (cd dist && shasum -a 256 "${PKG}.tar.gz" > "SHA256SUMS-${{ matrix.target_label }}.txt")
+          fi
 
       - name: Upload release asset
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
           files: |
             dist/*.zip
             dist/*.tar.gz
+            dist/SHA256SUMS-*.txt
           generate_release_notes: true

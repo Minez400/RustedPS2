@@ -110,9 +110,9 @@ panic = "abort"
     Ok(target_dir.join("Cargo.toml"))
 }
 
-const DEFAULT_BOOT_INI: &str = r#"; RustedPS2 - Configuracao de Inicializacao
+const DEFAULT_BOOT_INI: &str = r#"; RustedPS2 - Boot Configuration
 [boot]
-; true/1/on mostra a logo na inicializacao; false/0/off pula direto para o programa
+; true/1/on shows the boot logo on startup; false/0/off skips straight to the app
 show_logo=true
 logo_duration=2.4
 "#;

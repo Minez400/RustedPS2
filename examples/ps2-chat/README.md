@@ -1,27 +1,27 @@
 # ps2-chat
 
-Chat simples e criptografado (E2EE) para **PlayStation 2** + **Navegador Web**.
+Minimal end-to-end encrypted (E2EE) chat for **PlayStation 2** + **Web Browser**.
 
-- **Login sem senha armazenada no servidor:** PS2 e navegador derivam uma chave **Ed25519** localmente a partir de `(nome, senha, MAC)` e assinam um desafio aleatório por sessão. O banco SQLite guarda só a chave pública.
-- **Mensagens E2EE (`ChaCha20-Poly1305`):** cifradas ponta-a-ponta com `Chave E2E` (padrão `rustedps2`) e AAD ligado ao **MAC**. O servidor armazena apenas `(nonce, tag, ciphertext)`.
-- **Cofre no Memory Card (`PS2CHAT`):** salva automaticamente `Nome`, `IP`, `Porta`, `Sala` e `Chave` cifrados com chave derivada do **MAC** do PS2 (a senha não vai para o disco).
+- **Passwordless server storage:** Both the PS2 and web client derive an **Ed25519** keypair locally from `(username, password, MAC)` and sign a random per-session challenge. The SQLite database stores only the public key.
+- **E2EE messages (`ChaCha20-Poly1305`):** Encrypted end-to-end with the shared `E2E Key` (default `rustedps2`) and AAD bound to the **MAC**. The server stores only `(nonce, tag, ciphertext)`.
+- **Memory Card vault (`PS2CHAT`):** Automatically saves `Name`, `IP`, `Port`, `Room`, and `Key` encrypted with a key derived from the PS2 **MAC** (the password is never written to disk).
 
-## Servidor (PC)
+## Server (PC)
 
 ```bash
 python3 examples/ps2-chat/server/server.py --port 7777 --web-port 8080
 ```
 
-Usa apenas biblioteca padrão do Python 3.
-- **PS2 (TCP):** porta `7777`
-- **Navegador (HTTP):** `http://127.0.0.1:8080` ou `http://<IP-DO-PC>:8080`
+Uses only the Python 3 standard library.
+- **PS2 (TCP):** port `7777`
+- **Web Browser (HTTP):** `http://127.0.0.1:8080` or `http://<PC-IP>:8080`
 
-## Cliente PS2 / PCSX2
+## PS2 / PCSX2 Client
 
 ```bash
-rps2 build examples/ps2-chat
+rps2 build examples/ps2-chat --release
 ```
 
-- **Setup (4 campos):** `↑/↓` escolhe (`Nome`, `Senha`, `IP`, `Porta`), `X` edita, `L1` mostra/oculta senha, `Select` salva perfil no MC, `Start` conecta.
-- **Chat:** `X` escreve, `R2` manda `"Oi! Tudo bem?"`, `L1/R1` rola histórico, `Select` desconecta.
-- **Comandos no chat:** `/sala #nome` troca de sala, `/chave nova_chave` troca a chave E2EE.
+- **Setup screen:** `↑/↓` selects field (`Name`, `Password`, `IP`, `Port`), `X` edits, `L1` toggles password visibility, `Select` saves profile to Memory Card, `Start` connects.
+- **Chat screen:** `X` opens the bottom-docked 4-layer OSK, right/left analog stick smoothly scrolls history, `Select` opens settings (Mute / Invisible).
+- **Server commands (configurable in `server/commands.json`):** `/sala #name` switches room, `/chave new_key` rotates the E2EE key, `/exit` disconnects.

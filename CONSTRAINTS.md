@@ -1,50 +1,50 @@
-# Contrato de Qualidade — RustedPS2 (`CONSTRAINTS.md`)
+# Quality Contract — RustedPS2 (`CONSTRAINTS.md`)
 
-Este documento fixa os padrões técnicos inegociáveis do workspace **RustedPS2**. Nenhuma alteração deve relaxar estes limites, silenciar avisos (`#[allow(...)]` sem justificativa técnica real), introduzir código incompleto (`todo!()`, `unimplemented!()`) ou pular validações.
+This document defines the non-negotiable engineering standards of the **RustedPS2** workspace. No change should weaken these limits, silence warnings (`#[allow(...)]` without technical justification), introduce incomplete stubs (`todo!()`, `unimplemented!()`), or bypass verification.
 
 ---
 
-## 1. Compilação, Lints e Testes
+## 1. Compilation, Lints & Tests
 
-| Métrica | Padrão Obrigatório | Comando de Verificação |
+| Metric | Required Standard | Verification Command |
 |---|---|---|
-| **Clippy** | **0 avisos** em todos os crates e targets | `cargo clippy --workspace --all-targets -- -D warnings` |
-| **Testes de Workspace** | **100% passando** (0 testes ignorados/quebrados) | `cargo test --workspace` |
-| **Build MIPS (13 exemplos)** | **100% compilando** para `mipsel-sony-ps2-llvm` | `rps2 verify` |
-| **Zero `f64` no Emotion Engine** | **0 símbolos `soft-float f64`** nos ELFs MIPS | `ps2-elf-check` (executado no `rps2 build` / `rps2 verify`) |
-| **Drivers IOP nativos (`iop/`)** | **100% MIPS I legal** (sem `f32`/`f64`, sem relocations inválidas) | `rps2 build-irx` + `rps2 check-irx` |
-| **Dependências Runtime `#![no_std]`** | **0 crates externos** nos crates runtime (`ps2`, `ps2-hal`, `ps2-dma`, `ps2-gs`, `ps2-vu`, `ps2-io`, `ps2-engine`, `ps2-net`, `ps2-tls`, `ps2-iop`, `ps2-formats`) | Conferência em `Cargo.toml` |
+| **Clippy** | **0 warnings** across all crates and targets | `cargo clippy --workspace --all-targets -- -D warnings` |
+| **Workspace Tests** | **100% passing** (0 broken tests) | `cargo test --workspace` |
+| **MIPS Build (13 examples)** | **100% compiling** for `mipsel-sony-ps2-llvm` | `rps2 verify` |
+| **Zero `f64` on Emotion Engine** | **0 `soft-float f64` symbols** in MIPS ELFs | `ps2-elf-check` (run by `rps2 build` / `rps2 verify`) |
+| **Native IOP Drivers (`iop/`)** | **100% legal MIPS I** (no `f32`/`f64`, no invalid relocations) | `rps2 build-irx` + `rps2 check-irx` |
+| **`#![no_std]` Runtime Deps** | **0 external crates** in runtime crates (`ps2`, `ps2-hal`, `ps2-dma`, `ps2-gs`, `ps2-vu`, `ps2-io`, `ps2-engine`, `ps2-net`, `ps2-tls`, `ps2-iop`, `ps2-formats`) | Audited in `Cargo.toml` |
 
 ---
 
-## 2. Arquitetura Modular e Limite de Tamanho
+## 2. Modular Architecture & Size Limits
 
-- **Regra Zero Monolitos:** Novos arquivos Rust devem permanecer **abaixo de 350–400 linhas** e concentrar uma única responsabilidade coesa.
-- **Refatoração Progressiva:** Arquivos legados acima de 400 linhas devem ser fatiados em submódulos sempre que receberem manutenção significativa (ver lista em [docs/ROADMAP_RUSTEDPS2.md](docs/ROADMAP_RUSTEDPS2.md)).
-- **Separação de Camadas:**
-  - `ps2-hal` / `ps2-dma` / `ps2-gs` / `ps2-vu`: acesso de hardware, registradores, DMA/GIF/VIF/VU.
-  - `ps2-io` / `ps2-net` / `ps2-tls`: I/O, SIFRPC, rede TCP/IP, TLS 1.3, codecs de stream.
-  - `ps2-engine`: loop de jogo, cenas, 2D/3D, física, UI, áudio, decodificação de mídia.
-  - `ps2`: fachada ergonômica unificada (`use ps2::prelude::*;`).
-  - `iop/*`: drivers **Thin IOP** (mínimos, zero-alloc, apenas MMIO + IRQ + ring buffer).
+- **Zero Monoliths Rule:** New Rust files must stay **under 350–400 lines** with a single cohesive responsibility.
+- **Progressive Refactoring:** Legacy files over 400 lines should be split into submodules whenever they undergo significant changes (see [docs/ROADMAP_RUSTEDPS2.md](docs/ROADMAP_RUSTEDPS2.md)).
+- **Layer Separation:**
+  - `ps2-hal` / `ps2-dma` / `ps2-gs` / `ps2-vu`: hardware access, registers, DMA/GIF/VIF/VU.
+  - `ps2-io` / `ps2-net` / `ps2-tls`: I/O, SIFRPC, TCP/IP networking, TLS 1.3, stream codecs.
+  - `ps2-engine`: game loop, scenes, 2D/3D, physics, UI, audio, media decoding.
+  - `ps2`: unified ergonomic facade (`use ps2::prelude::*;`).
+  - `iop/*`: **Thin IOP** drivers (minimal, zero-alloc, MMIO + IRQ + ring buffer only).
 
 ---
 
-## 3. Orçamento de Hardware do PlayStation 2
+## 3. PlayStation 2 Hardware Budget
 
-| Recurso | Limite Físico | Regras do SDK |
+| Resource | Physical Limit | SDK Rule |
 |---|---|---|
-| **EE RAM** | 32 MB (retail) | Proibido alocar buffers grandes (`> 8 KB`) na stack de `main()` ou funções recursivas; use `static` / `UnsafeCell`. |
-| **Scratchpad RAM** | 16 KB (`0x7000_0000`) | Reservado para hot paths determinísticos (`ParticleEmitter`, buffers DMA curtos). |
-| **GS VRAM** | 4 MB compartilhados | Preferir `depth = 16` ou texturas `PSMCT16`/`PSMT8`/`PSMT4` quando houver muitas imagens simultâneas. |
-| **SPU2 RAM** | 2 MB | Efeitos `.vag` curtos na SPU2 RAM; trilhas longas sempre em streaming PCM (`AudioStream`). |
-| **IOP RAM** | 2 MB | Drivers nativos `iop/*` devem ficar enxutos (tipicamente 2–12 KB cada). |
-| **Alinhamento DMA** | 16 bytes (`Qword`) | Todos os buffers transferidos via DMAC/SIF/VIF/GIF devem usar `#[repr(C, align(16))]`. |
+| **EE RAM** | 32 MB (retail) | Never allocate large buffers (`> 8 KB`) on `main()`'s stack or recursive functions; use `static` / `UnsafeCell`. |
+| **Scratchpad RAM** | 16 KB (`0x7000_0000`) | Reserved for deterministic hot paths (`ParticleEmitter`, short DMA buffers). |
+| **GS VRAM** | 4 MB shared | Prefer `depth = 16` or `PSMCT16`/`PSMT8`/`PSMT4` textures when many images are active simultaneously. |
+| **SPU2 RAM** | 2 MB | Keep short `.vag` SFX in SPU2 RAM; always stream long music tracks (`AudioStream` / `Music`). |
+| **IOP RAM** | 2 MB | Native `iop/*` drivers must remain tiny (typically 2–12 KB each). |
+| **DMA Alignment** | 16 bytes (`Qword`) | All DMAC/SIF/VIF/GIF buffers must use `#[repr(C, align(16))]`. |
 
 ---
 
-## 4. Documentação & Exemplos
+## 4. Documentation & Examples
 
-- Toda nova API pública em `crates/ps2` deve ser documentada na página correspondente de [docs/api/README.md](docs/api/README.md).
-- Todos os links relativos em `README.md`, `examples/README.md` e `docs/**/*.md` devem apontar para arquivos existentes (**0 links quebrados**).
-- Nenhum arquivo temporário (`.log`, `.bak`, `.iso`, dumps de debug) deve ficar solto na raiz do repositório.
+- Every new public API in `crates/ps2` must be documented in the matching page under [docs/api/README.md](docs/api/README.md).
+- Every relative link in `README.md`, `examples/README.md`, and `docs/**/*.md` must resolve to an existing file (**0 broken links**).
+- No temporary files (`.log`, `.bak`, `.iso`, debug dumps) may remain at the repository root.

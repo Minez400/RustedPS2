@@ -3,7 +3,7 @@ name = "cube-clicker"
 version = "0.1.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
-description = "Cookie Clicker 3D inspirado no cubo de cristal e nos monolitos da inicializacao do PlayStation 2"
+description = "3D Cookie Clicker inspired by the PlayStation 2 OSDSYS crystal cube and monoliths"
 
 [package.metadata.ps2]
 title_id = "RPS2_0099"
