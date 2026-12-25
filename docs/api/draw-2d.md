@@ -1,18 +1,18 @@
-# 🖌️ Desenho 2D, Sprites, TileMaps & Imagens (`ps2::draw`)
+# 2D Drawing, Sprites, TileMaps & Images (`ps2::draw`)
 
-`🌍 Parcialmente no prelude` · `use ps2::draw::*;`
+`Partially in prelude` · `use ps2::draw::*;`
 
-Renderização 2D acelerada pelo Graphics Synthesizer com lock único (`Draw::batch`), builder fluente de sprites (`Sprite`), folhas animadas (`SpriteSheet`/`SpriteAnim`), mapas de tiles (`TileMap`), camadas (`Layer`) e decodificação de imagens em runtime.
-
----
-
-## 💡 Quando Usar
-
-Use `Draw::batch` sempre que desenhar múltiplos retângulos, linhas, círculos, painéis ou sprites no mesmo frame (elimina contenção de `DI`/`EI` por primitiva). Use `Sprite` para atlas e `load_image` para texturas cozinhadas no `data.rpak`.
+GS-accelerated 2D rendering under a single lock (`Draw::batch`), fluent sprite builder (`Sprite`), animated sprite sheets (`SpriteSheet`/`SpriteAnim`), tile maps (`TileMap`), sortable layers (`Layer`), and runtime image decoding.
 
 ---
 
-## 🎯 Exemplo de Uso
+## When to Use
+
+Use `Draw::batch` whenever drawing multiple rectangles, lines, circles, panels, or sprites in the same frame (eliminates per-primitive `DI`/`EI` lock overhead). Use `Sprite` for texture atlases and `load_image` for assets packed in `data.rpak`.
+
+---
+
+## Example
 
 ```rust
 use ps2::prelude::*;
@@ -35,39 +35,39 @@ Sprite::region(atlas, [0, 0, 44, 47])
 
 ---
 
-## 📖 Referência da API — `Draw` e `DrawBatch`
+## API Reference — `Draw` & `DrawBatch`
 
-Todos os métodos abaixo existem tanto em `Draw::*` quanto em `Draw::batch(|d| d.*)` (encadeáveis):
+Every method below is available both on `Draw::*` and chainable inside `Draw::batch(|d| d.*)`:
 
-| Método / Assinatura | Descrição | Exemplo Rápido |
+| Method / Signature | Description | Quick Example |
 | :--- | :--- | :--- |
-| `Draw::batch(f: FnOnce(&mut DrawBatch) -> R) -> R` | Abre um lote 2D sob um único lock de runtime | `Draw::batch(\|d\| { d.rect(...); })` |
-| `d.pixel(x, y, color)` | Desenha um pixel 2D | `d.pixel(10.0, 10.0, WHITE)` |
-| `d.line(x0, y0, x1, y1, color)` | Linha 2D entre dois pontos | `d.line(0.0, 340.0, 640.0, 340.0, GRAY)` |
-| `d.rect(x, y, w, h, color)` | Retângulo preenchido | `d.rect(20.0, 20.0, 100.0, 24.0, CYAN)` |
-| `d.rect_of(r: Rect, color)` | Retângulo preenchido a partir de `Rect` | `d.rect_of(card, WHITE)` |
-| `d.rect_outline(x, y, w, h, thickness, color)` | Borda retangular com espessura configurável | `d.rect_outline(10.0, 10.0, 200.0, 80.0, 2.0, CYAN)` |
-| `d.rect_gradient(x, y, w, h, top, bottom)` | Retângulo com gradiente vertical suave | `d.rect_gradient(0.0, 0.0, 640.0, 224.0, c1, c2)` |
-| `d.panel(x, y, w, h, bg, border)` | Painel UI com fundo e moldura 1px | `d.panel(16.0, 16.0, 240.0, 60.0, bg, CYAN)` |
-| `d.panel_of(r: Rect, bg, border)` | Painel UI a partir de `Rect` | `d.panel_of(box_r, bg, border)` |
-| `d.progress_bar(r: Rect, ratio, bg, fill)` | Barra de progresso (`ratio` em `0.0..=1.0`) | `d.progress_bar(bar, 0.75, GRAY, GREEN)` |
-| `d.circle(cx, cy, radius, color, filled)` | Círculo 2D otimizado (seno/cosseno incremental) | `d.circle(320.0, 224.0, 20.0, RED, true)` |
-| `d.triangle(p0, p1, p2, colors, blend)` | Triângulo 2D com cores por vértice e `BlendMode` | `d.triangle(a, b, c, [RED; 3], BlendMode::Alpha)` |
-| `d.quad(corners, colors, blend)` | Quad arbitrário 4 pontas (ótimo para partículas `Additive`) | `d.quad(q, [col; 4], BlendMode::Additive)` |
-| `d.sprite(tex, x, y)` / `d.sprite_ex(tex, params)` | Desenha textura/região dentro do mesmo batch | `d.sprite_ex(atlas, params)` |
+| `Draw::batch(f: FnOnce(&mut DrawBatch) -> R) -> R` | Opens a 2D batch under a single runtime lock | `Draw::batch(\|d\| { d.rect(...); })` |
+| `d.pixel(x, y, color)` | Draws a 2D pixel | `d.pixel(10.0, 10.0, WHITE)` |
+| `d.line(x0, y0, x1, y1, color)` | 2D line segment between two points | `d.line(0.0, 340.0, 640.0, 340.0, GRAY)` |
+| `d.rect(x, y, w, h, color)` | Filled rectangle | `d.rect(20.0, 20.0, 100.0, 24.0, CYAN)` |
+| `d.rect_of(r: Rect, color)` | Filled rectangle from a `Rect` | `d.rect_of(card, WHITE)` |
+| `d.rect_outline(x, y, w, h, thickness, color)` | Hollow rectangle outline with configurable stroke width | `d.rect_outline(10.0, 10.0, 200.0, 80.0, 2.0, CYAN)` |
+| `d.rect_gradient(x, y, w, h, top, bottom)` | Vertically Gouraud-shaded rectangle | `d.rect_gradient(0.0, 0.0, 640.0, 224.0, c1, c2)` |
+| `d.panel(x, y, w, h, bg, border)` | UI panel with fill and 1px border | `d.panel(16.0, 16.0, 240.0, 60.0, bg, CYAN)` |
+| `d.panel_of(r: Rect, bg, border)` | UI panel from a `Rect` | `d.panel_of(box_r, bg, border)` |
+| `d.progress_bar(r: Rect, ratio, bg, fill)` | Progress bar (`ratio` in `0.0..=1.0`) | `d.progress_bar(bar, 0.75, GRAY, GREEN)` |
+| `d.circle(cx, cy, radius, color, filled)` | Fast 2D circle (incremental sin/cos) | `d.circle(320.0, 224.0, 20.0, RED, true)` |
+| `d.triangle(p0, p1, p2, colors, blend)` | 2D triangle with per-vertex colors and `BlendMode` | `d.triangle(a, b, c, [RED; 3], BlendMode::Alpha)` |
+| `d.quad(corners, colors, blend)` | Arbitrary 4-corner quad (ideal for `Additive` particles) | `d.quad(q, [col; 4], BlendMode::Additive)` |
+| `d.sprite(tex, x, y)` / `d.sprite_ex(tex, params)` | Draws a texture or UV region inside the same batch | `d.sprite_ex(atlas, params)` |
 
 ---
 
-## 📖 Referência da API — `Sprite`, Imagens & Camadas
+## API Reference — `Sprite`, Images & Layers
 
-| Função / Método | Descrição | Exemplo Rápido |
+| Function / Method | Description | Quick Example |
 | :--- | :--- | :--- |
-| `load_image(name: &str) -> TextureHandle` | Carrega imagem do `data.rpak` para VRAM (`TextureHandle::INVALID` se falhar) | `load_image("hero.png")` |
-| `try_load_image(name: &str) -> Result<TextureHandle, TextureError>` | Versão falível para fallback limpo | `try_load_image("bg.png")` |
-| `Sprite::new(tex)` / `Sprite::region(tex, [u0, v0, u1, v1])` | Inicia builder de sprite inteiro ou recorte UV | `Sprite::region(atlas, [0, 0, 32, 32])` |
-| `.at(x, y)` / `.size(w, h)` / `.scale(s)` | Posição, tamanho explícito ou escala uniforme | `.at(100.0, 80.0).scale(2.0)` |
-| `.tint(color)` / `.flip_x(bool)` / `.flip_y(bool)` / `.draw()` | Tinta GS `Modulate`, espelhamento e envio ao GS | `.tint(tint_rgb(255, 180, 100)).draw()` |
-| `draw_nine_slice(tex, x, y, w, h, border)` | Painel escalável 9-slice sem distorcer cantos | `draw_nine_slice(ui_tex, 20.0, 20.0, 300.0, 120.0, 8.0)` |
-| `draw_billboard_3d(tex, pos, size, tint)` | Sprite 2D projetado no espaço 3D sempre olhando para a câmera | `draw_billboard_3d(glow, pos, [1.0, 1.0], CYAN)` |
-| `on_layer(id: u8, \|\| { ... })` | Agrupa desenhos em camadas ordenáveis por Z lógico | `on_layer(1, \|\| draw_hud())` |
-| `TileMap` / `SpriteSheet` / `SpriteAnim` | Renderização de grids de tiles e animação baseada em frames | `ps2::draw::TileMap` |
+| `load_image(name: &str) -> TextureHandle` | Loads an image from `data.rpak` into VRAM (`TextureHandle::INVALID` on error) | `load_image("hero.png")` |
+| `try_load_image(name: &str) -> Result<TextureHandle, TextureError>` | Fallible version for explicit fallbacks | `try_load_image("bg.png")` |
+| `Sprite::new(tex)` / `Sprite::region(tex, [u0, v0, u1, v1])` | Starts a full-texture or sub-region sprite builder | `Sprite::region(atlas, [0, 0, 32, 32])` |
+| `.at(x, y)` / `.size(w, h)` / `.scale(s)` | Position, explicit size, or uniform scale | `.at(100.0, 80.0).scale(2.0)` |
+| `.tint(color)` / `.filter(TexFilter)` / `.flip_x(bool)` / `.flip_y(bool)` / `.draw()` | GS `Modulate` tint, nearest/bilinear filter, flipping, and submission | `.tint(tint_rgb(255, 180, 100)).draw()` |
+| `draw_nine_slice(tex, x, y, w, h, border)` | Scalable 9-slice panel without corner distortion | `draw_nine_slice(ui_tex, 20.0, 20.0, 300.0, 120.0, 8.0)` |
+| `draw_billboard_3d(tex, pos, size, tint)` | 2D sprite placed in 3D space always facing the camera | `draw_billboard_3d(glow, pos, [1.0, 1.0], CYAN)` |
+| `on_layer(id: u8, \|\| { ... })` | Groups draw calls into Z-ordered logical layers | `on_layer(1, \|\| draw_hud())` |
+| `TileMap` / `SpriteSheet` / `SpriteAnim` | Tile grid rendering and frame-based animation | `ps2::draw::TileMap` |

@@ -20,7 +20,7 @@ This document defines the non-negotiable engineering standards of the **RustedPS
 ## 2. Modular Architecture & Size Limits
 
 - **Zero Monoliths Rule:** New Rust files must stay **under 350–400 lines** with a single cohesive responsibility.
-- **Progressive Refactoring:** Legacy files over 400 lines should be split into submodules whenever they undergo significant changes (see [docs/ROADMAP_RUSTEDPS2.md](docs/ROADMAP_RUSTEDPS2.md)).
+- **Progressive Refactoring:** Legacy files over 400 lines should be split into submodules whenever they undergo significant changes.
 - **Layer Separation:**
   - `ps2-hal` / `ps2-dma` / `ps2-gs` / `ps2-vu`: hardware access, registers, DMA/GIF/VIF/VU.
   - `ps2-io` / `ps2-net` / `ps2-tls`: I/O, SIFRPC, TCP/IP networking, TLS 1.3, stream codecs.

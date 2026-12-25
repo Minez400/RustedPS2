@@ -1,23 +1,23 @@
-# Arquitetura e Hardware do PlayStation 2 no RustedPS2
+# PlayStation 2 Architecture & Hardware in RustedPS2
 
-O RustedPS2 foi projetado em camadas estritamente separadas (*Separation of Concerns*), todas `#![no_std]` e compatíveis tanto com compilação cruzada para o **MIPS R5900 (`mipsel-sony-ps2-llvm`)** quanto com testes unitários no **host PC** (`cargo test --workspace`).
+RustedPS2 is designed with strictly separated `#![no_std]` layers that work for both **MIPS R5900 cross-compilation (`mipsel-sony-ps2-llvm`)** and **host PC unit tests** (`cargo test --workspace`).
 
 ---
 
-## 1. Camadas dos 17 Crates + 7 IRXs Nativos (`iop/rps2-*`)
+## 1. Layers: 17 Crates + 7 Native IRXs (`iop/rps2-*`)
 
 ```mermaid
 flowchart TD
-    APP["Seu Jogo / App (use ps2::prelude::* + #[ps2::main])"]
-    APP --> PS2["ps2 (Fachada ergonômica)"]
+    APP["Your Game / App (use ps2::prelude::* + #[ps2::main])"]
+    APP --> PS2["ps2 (Ergonomic facade)"]
     APP --> MACROS["ps2-macros (#[ps2::main], embed_*_irx!)"]
 
-    PS2 --> ENGINE["ps2-engine (Ps2App, 2D/3D, Física, UiMenu, Synth, RenderTarget, HTML, PNG/JPEG)"]
-    PS2 --> TLS["ps2-tls (RFC 8446 TLS 1.3 puro #![no_std]: X25519, ChaCha20, AES-GCM, X.509)"]
+    PS2 --> ENGINE["ps2-engine (Ps2App, 2D/3D, Physics, UiMenu, Synth, RenderTarget, HTML, PNG/JPEG)"]
+    PS2 --> TLS["ps2-tls (Pure #![no_std] RFC 8446 TLS 1.3: X25519, ChaCha20, AES-GCM, X.509)"]
     PS2 --> IO["ps2-io (SIF RPC: Pad/Mtap, FILEIO, FILEXIO, USB, HDD, MC, AUDSRV, RTC, IPU, Net, HTTP, DNS, JSON)"]
-    IO --> NET["ps2-net (TCP/IP nativo no EE: Ethernet, ARP, IPv4, DHCP, ICMP, UDP, TCP)"]
+    IO --> NET["ps2-net (Native EE TCP/IP: Ethernet, ARP, IPv4, DHCP, ICMP, UDP, TCP)"]
 
-    ENGINE --> GS["ps2-gs (VRAM 4MB, LRU Pool, Swizzle, TEX0/ALPHA)"]
+    ENGINE --> GS["ps2-gs (4 MB VRAM, LRU Pool, Swizzle, TEX0/ALPHA)"]
     ENGINE --> VU["ps2-vu (Vec2/Vec3/Quat/Mat4/Vec4, COP1 Trig, VU1 Shader3D, VuProgramBuilder)"]
     ENGINE --> IO
 
@@ -30,71 +30,71 @@ flowchart TD
     ENGINE --> FMT
     IO --> FMT
 
-    IOP["7 IRXs Nativos em Rust (iop/rps2-* sobre ps2-iop + ps2-irx)"] -.-> IO
-    CLI["Ferramentas Host: ps2-cli (rps2) · ps2-cooker · ps2-elf-check · ps2-debug-bridge"] -.-> FMT
+    IOP["7 Native Rust IRXs (iop/rps2-* built on ps2-iop + ps2-irx)"] -.-> IO
+    CLI["Host Tools: ps2-cli (rps2) · ps2-cooker · ps2-elf-check · ps2-debug-bridge"] -.-> FMT
 ```
 
 ---
 
-## 2. Mapa de Memória do PlayStation 2
+## 2. PlayStation 2 Memory Map
 
-Compreender onde cada recurso vive evita estouro de stack, fragmentação de VRAM e quedas de FPS:
+Understanding where each resource lives prevents stack overflows, VRAM fragmentation, and frame drops:
 
-| Região | Endereço / Tamanho | Uso no RustedPS2 |
+| Region | Address / Size | Usage in RustedPS2 |
 |---|---|---|
-| **EE Main RAM** | `0x0010_0000` · **32 MB** | Código ELF, dados estáticos, buffers HTTP/HTML, cache de áudio, stack principal e `PANIC_STACK` dedicada. |
-| **EE Scratchpad (SPR)** | `0x7000_0000` · **16 KB** | Memória SRAM on-chip de latência mínima (1 ciclo). Ideal para `ParticleEmitter<256>` (`init_scratchpad_emitter`) e buffers temporários quentes. |
-| **GS eDRAM (VRAM)** | Privada ao GS · **4 MB** | Framebuffer A + Framebuffer B (double buffering), Z-Buffer, fontes, texturas, `RenderTarget`s e CLUTs (paletas). |
-| **VU1 Micro / Data Mem** | `16 KB` código + `16 KB` dados | Microprogramas VLIW (`vu1_shader3d` ou `VuProgramBuilder`), matrizes MVP, luzes e batches de vértices enviados via VIF1. |
-| **IOP RAM** | Co-processador I/O · **2 MB** | Drivers `.irx` (DualShock, Memory Card, USB, HDD, Rede `SMAP`/`PS2IP`/`PS2IPS`, `AUDSRV`). Comunicada via barramento **SIF DMA / SIF RPC**. |
-| **SPU2 RAM** | Privada ao SPU2 · **2 MB** | Amostras ADPCM `.vag` (48 canais de hardware) e ring buffer PCM de streaming `.wav`. |
+| **EE Main RAM** | `0x0010_0000` · **32 MB** | ELF code, static data, HTTP/HTML buffers, audio cache, main stack, and dedicated `PANIC_STACK`. |
+| **EE Scratchpad (SPR)** | `0x7000_0000` · **16 KB** | On-chip SRAM with minimal latency (1 cycle). Ideal for `ParticleEmitter<256>` (`init_scratchpad_emitter`) and hot temporary buffers. |
+| **GS eDRAM (VRAM)** | Private to GS · **4 MB** | Framebuffer A + Framebuffer B (double buffering), Z-Buffer, fonts, textures, `RenderTarget`s, and CLUTs (palettes). |
+| **VU1 Micro / Data Mem** | `16 KB` code + `16 KB` data | VLIW microprograms (`vu1_shader3d` or `VuProgramBuilder`), MVP matrices, lights, and vertex batches sent via VIF1. |
+| **IOP RAM** | I/O co-processor · **2 MB** | `.irx` drivers (DualShock, Memory Card, USB, HDD, Network `SMAP`/`PS2IP`/`PS2IPS`, `AUDSRV`), connected over **SIF DMA / SIF RPC**. |
+| **SPU2 RAM** | Private to SPU2 · **2 MB** | ADPCM `.vag` samples (48 hardware voices) and PCM streaming ring buffer (`.wav`/`.ads`). |
 
-### Quanto sobra de VRAM por modo de vídeo?
-A VRAM total é sempre **4.096 KB (4 MB)**. Escolher a resolução e profundidade certas muda drasticamente o espaço livre para texturas:
+### How much VRAM remains per video mode?
+Total VRAM is always **4,096 KB (4 MB)**. Picking the right resolution and color depth dramatically changes texture headroom:
 
-| Resolução | Profundidade | Framebuffers (2×) + Z-Buffer | VRAM livre aprox. para texturas |
+| Resolution | Depth | Framebuffers (2×) + Z-Buffer | Approx. free VRAM for textures |
 |---|---|---|---|
-| `320×240` (`240p`) | 32-bit | ~960 KB | **~3,1 MB** |
-| `640×448` (`480i`/`480p`) | 32-bit | ~2.900 KB | **~1,1 MB** |
-| `640×448` (`480i`/`480p`) | **16-bit** (`depth = 16`) | ~1.450 KB | **~2,6 MB** |
-| `640×360` (`720p` 2×2) | 32-bit | ~2.300 KB | **~1,7 MB** |
-| `960×540` (`1080i`) | **16-bit** (automático) | ~2.700 KB | **~1,3 MB** |
+| `320×240` (`240p`) | 32-bit | ~960 KB | **~3.1 MB** |
+| `640×448` (`480i`/`480p`) | 32-bit | ~2,900 KB | **~1.1 MB** |
+| `640×448` (`480i`/`480p`) | **16-bit** (`depth = 16`) | ~1,450 KB | **~2.6 MB** |
+| `640×360` (`720p` 2×2) | 32-bit | ~2,300 KB | **~1.7 MB** |
+| `960×540` (`1080i`) | **16-bit** (automatic) | ~2,700 KB | **~1.3 MB** |
 
-> **Dica:** Para liberar espaço ao trocar de fase ou resolução, use `compact_vram()` ou um `VramBlockPool` com política LRU.
-
----
-
-## 3. Pipeline de Renderização por Frame
-
-A cada iteração de `while next_frame() { ... }`:
-
-1. **Início do frame:** Atualiza delta-time (`dt()`), contador de FPS (`fps()`), lê os controles DualShock 2 (botões, analógicos, pressão `0..=255`) e verifica o atalho do `Debug::toggle_on(...)`.
-2. **Lógica do jogo/app:** Suas chamadas `draw_rect`, `Draw::*`, `Sprite`, `text!`, `draw_scene`, `draw_model`, `Render3d::*` acumulam comandos (ou enfileiram nas camadas `Layer::0..=7` quando `enable_layers(true)` está ativo).
-3. **Submissão DMA / VIF1 / GIF:**
-   - **2D e UI:** Empacotados diretamente em `GifPacket` (PATH3 via DMAC Ch2 → GIF → GS) com cache de estado (`TEX0`, `ALPHA_1`, `CLAMP_1`) para minimizar trocas de registrador.
-   - **3D:** Matrizes MVP, luzes e vértices são enviados via **DMAC Ch1 → VIF1 → VU1** (`vu1_shader3d`), que transforma, ilumina e dispara `XGKICK` (PATH1) direto para o GS!
-4. **Fim do frame (`next_frame`):** Descarrega o pacote GIF pendente, aguarda o VSync (`WaitVBlank`), troca os ponteiros de framebuffer (`DISPFB` ↔ `FRAME_1`) sem tearing e atualiza telemetria de uso de CPU (`cpu_usage()`).
+> **Tip:** To reclaim space when switching levels or video modes, call `compact_vram()` or use a `VramBlockPool` with LRU eviction.
 
 ---
 
-## 4. Peculiaridades Críticas do Hardware Tratadas pelo SDK
+## 3. Per-Frame Rendering Pipeline
 
-### A. Cor e Alpha do Graphics Synthesizer (`0..=0x80` e `Modulate`)
-- **Alpha:** O GS usa `0x80` (`128`) como 100% opaco. Qualquer valor acima de `0x80` é tratado como `1.0` ou clampado pelo SDK em `rgba(...)`.
-- **Modulação de texturas (`TexFunction::Modulate`):** Quando uma textura ou glifo de fonte é desenhado com uma cor `Rgba32`, o GS calcula:
-  $$C_{\text{final}} = \frac{C_{\text{texel}} \times C_{\text{vértice}}}{128}$$
-  Logo, `C_vértice = 128` reproduz exatamente a cor da textura (`1.0×`), enquanto `255` quase dobra o brilho (`1.99×`)! Por isso, o RustedPS2 oferece `tint_rgb(r, g, b)`, `tint_hex(0xRRGGBB)` e `Color::NEUTRAL_TINT`.
+Each iteration of `while next_frame() { ... }`:
 
-### B. Proteção contra `DMAC BUSERR` e Limite de Payload do `ps2ips`
-- O servidor IOP `ps2ips` clássico possui um buffer interno RPC de ~1 KB; chamadas `send`/`recv` maiores que ~900 bytes causam corrupção de pilha no IOP ou `DMAC BUSERR` no EE.
-- O driver `ps2-io/src/net.rs` do RustedPS2 segmenta automaticamente transferências TCP/UDP em fatias seguras de até **896 bytes** com buffers alinhados a 16 bytes e flush explícito de D-Cache (`WritebackDcache`) antes do SIF RPC.
+1. **Frame start:** Updates delta-time (`dt()`), FPS counter (`fps()`), polls DualShock 2 controllers (digital, analog, `0..=255` pressure), checks the `Debug::toggle_on(...)` shortcut, and pumps `Music` streaming outside interrupt-disabled sections.
+2. **Game/app logic:** Calls to `draw_rect`, `Draw::*`, `Sprite`, `text!`, `draw_scene`, `draw_model`, and `Render3d::*` emit commands (or queue into `Layer::0..=7` when `enable_layers(true)` is active).
+3. **DMA / VIF1 / GIF submission:**
+   - **2D & UI:** Packed into `GifPacket` (PATH3 via DMAC Ch2 → GIF → GS) with state caching (`TEX0`, `ALPHA_1`, `CLAMP_1`) to minimize register switches.
+   - **3D:** MVP matrices, lights, and vertices flow through **DMAC Ch1 → VIF1 → VU1** (`vu1_shader3d`), which transforms, lights, and executes `XGKICK` (PATH1) straight to the GS.
+4. **Frame end (`next_frame`):** Flushes pending GIF packets, waits for VSync (`WaitVBlank`), swaps framebuffer pointers (`DISPFB` ↔ `FRAME_1`) tear-free, and updates CPU usage telemetry (`cpu_usage()`).
 
-### C. Crash Handlers & Panic Screen em Pilha Isolada
-- Durante o boot (`__rt::install_crash_handlers`), o runtime instala tratadores de exceção MIPS de baixo nível (nível 1 e nível 2) e DMAC `BUSERR` usando uma pilha estática dedicada (`PANIC_STACK`).
-- Mesmo se a stack principal corromper ou estourar, a Panic Screen consegue renderizar o relatório completo direto na VRAM do GS via modo de emergência sem depender do estado corrompido do `Ps2App`.
+---
 
-### D. TLS 1.3 Sem Alocação Dinâmica e Sem `AtomicU32`
-- A CPU MIPS R5900 do PS2 não possui instruções LL/SC (`max-atomic-width = 0`). Todo o runtime (`ps2-tls`, `ps2::debug`, `ps2::net`) usa seções críticas via `ps2_hal::critical::without_interrupts` no MIPS e mantém `TlsBuffers` (~36 KB) em memória estática fixa, evitando alocações de heap ou estouros de stack durante handshakes HTTPS modernos.
+## 4. Critical PS2 Hardware Quirks Handled by the SDK
 
-### E. Boot Logo Compactado (`PSMT4`)
-- O splash screen de inicialização do SDK usa textura indexada de 4 bits (`PSMT4` com CLUT de 16 cores), ocupando ~16 KB no binário final, e é descartado da VRAM antes de entregar o controle à função `main()` do usuário.
+### A. Graphics Synthesizer Color & Alpha (`0..=0x80` and `Modulate`)
+- **Alpha:** The GS treats `0x80` (`128`) as 100% opaque. Values above `0x80` are clamped by the SDK in `rgba(...)`.
+- **Texture modulation (`TexFunction::Modulate`):** When drawing a textured quad or font glyph with vertex color `Rgba32`, the GS computes:
+  $$C_{\text{final}} = \frac{C_{\text{texel}} \times C_{\text{vertex}}}{128}$$
+  So `C_vertex = 128` preserves the exact texture color (`1.0×`), while `255` nearly doubles brightness (`1.99×`). Use `tint_rgb(r, g, b)`, `tint_hex(0xRRGGBB)`, and `Color::NEUTRAL_TINT`.
+
+### B. `DMAC BUSERR` Protection & `ps2ips` Payload Limit
+- The classic IOP `ps2ips` server uses a ~1 KB internal RPC buffer; `send`/`recv` calls larger than ~900 bytes corrupt the IOP stack or trigger EE `DMAC BUSERR`.
+- RustedPS2's `ps2-io` segments TCP/UDP transfers into safe chunks up to **896 bytes** using 16-byte-aligned buffers and explicit D-Cache writebacks (`WritebackDcache`) before SIF RPC.
+
+### C. Crash Handlers & Isolated-Stack Panic Screen
+- During boot (`__rt::install_crash_handlers`), the runtime installs low-level MIPS exception handlers (Level 1 & Level 2) and DMAC `BUSERR` handling on a dedicated static stack (`PANIC_STACK`).
+- Even if the main stack overflows or gets corrupted, the Panic Screen renders a full diagnostic report directly to GS VRAM without relying on `Ps2App`.
+
+### D. Zero-Alloc TLS 1.3 Without `AtomicU32`
+- The PS2's MIPS R5900 lacks LL/SC atomics (`max-atomic-width = 0`). The entire runtime (`ps2-tls`, `ps2::debug`, `ps2::net`) uses `ps2_hal::critical::without_interrupts` critical sections on MIPS and stores `TlsBuffers` (~36 KB) in static memory, eliminating heap allocations and stack overflows during HTTPS handshakes.
+
+### E. Compact Boot Logo (`PSMT4`)
+- The SDK startup splash uses a 4-bit indexed texture (`PSMT4` with 16-color CLUT), taking ~16 KB in the final binary, and is evicted from VRAM before handing control to user `main()`.

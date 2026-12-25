@@ -1,60 +1,60 @@
-# Primeiros Passos & Guia da CLI (`rps2`)
+# Getting Started & `rps2` CLI Guide
 
-Este guia ensina como instalar o ambiente, criar seu primeiro projeto RustedPS2, configurar vídeo/boot logo, empacotar assets e rodar no **PCSX2** ou em um **PlayStation 2 real**.
+This guide walks through setting up the toolchain, creating your first RustedPS2 project, configuring video/boot logo settings, packing assets, and running on **PCSX2** or real **PlayStation 2** hardware.
 
 ---
 
-## 1. Pré-requisitos
+## 1. Prerequisites
 
-- **Rust Nightly** com o componente `rust-src` (necessário para compilar `core` para o target customizado `mipsel-sony-ps2-llvm`):
+- **Rust Nightly** with the `rust-src` component (needed to build `core` for the custom `mipsel-sony-ps2-llvm` target):
   ```powershell
   rustup toolchain install nightly
   rustup component add rust-src --toolchain nightly
   ```
-- **PCSX2** (opcional, recomendado para testar e depurar rápido no PC com `rps2 run` / `rps2 dev`).
+- **PCSX2** (optional, recommended for fast PC testing with `rps2 run` / `rps2 dev`).
 
-Instale a CLI `rps2` a partir do repositório:
+Install the `rps2` CLI from source (or download prebuilt binaries from GitHub Releases):
 
 ```powershell
 cargo install --path crates/ps2-cli --force
 rps2 doctor
 ```
 
-O comando `rps2 doctor` verifica automaticamente:
-1. Presença de `rustc` nightly e `rust-src`.
-2. Target spec `targets/mipsel-sony-ps2-llvm.json` e linker script do Emotion Engine.
-3. Instalação do PCSX2 detectada no sistema (ou via variável de ambiente `PCSX2_EXE`).
+`rps2 doctor` automatically verifies:
+1. `rustc` nightly and `rust-src`.
+2. Target spec `toolchains/targets/mipsel-sony-ps2-llvm.json` and the Emotion Engine linker script.
+3. PCSX2 installation (or `PCSX2_EXE` environment variable).
 
 ---
 
-## 2. Criando e Executando seu Primeiro Projeto
+## 2. Creating & Running Your First Project
 
-Crie um projeto novo escolhendo um dos 3 templates (`3d`, `2d` ou `app`):
+Create a new project using one of the 3 templates (`3d`, `2d`, or `app`):
 
 ```powershell
-rps2 new meu-jogo -t 3d
-cd meu-jogo
+rps2 new my-game -t 3d
+cd my-game
 ```
 
-Estrutura gerada:
+Generated layout:
 
 ```text
-meu-jogo/
-├── Cargo.toml         # Dependência única: ps2
-├── assets/            # Coloque PNG, WAV, TTF/OTF, OBJ/glTF aqui
-├── irx/               # (Opcional) Coloque .irx de rede/USB/HDD para embed automático
-├── rustedps2.ini      # (Opcional) Configura exibição/duração do boot logo
+my-game/
+├── Cargo.toml         # Single dependency: ps2
+├── assets/            # Drop PNG, WAV, TTF/OTF, OBJ/glTF files here
+├── irx/               # (Optional) Place network/USB/HDD .irx modules for auto-embedding
+├── rustedps2.ini      # (Optional) Configure boot logo visibility & duration
 └── src/
-    └── main.rs        # Ponto de entrada com #[ps2::main]
+    └── main.rs        # Entry point using #[ps2::main]
 ```
 
-Para cozinhar automaticamente os arquivos de `assets/` em `target/cooked/data.rpak`, compilar o `.elf` MIPS e abrir no PCSX2 em um único comando:
+Cook `assets/` into `target/cooked/data.rpak`, compile the MIPS `.elf`, and launch it in PCSX2 in a single command:
 
 ```powershell
 rps2 dev
 ```
 
-Quer recompilar automaticamente sempre que salvar um arquivo `.rs` ou um asset? Use o modo watch:
+Enable watch mode to rebuild automatically whenever you save a `.rs` file or asset:
 
 ```powershell
 rps2 dev -w
@@ -62,108 +62,109 @@ rps2 dev -w
 
 ---
 
-## 3. Referência Completa da CLI `rps2`
+## 3. Complete `rps2` CLI Reference
 
-Todos os comandos aceitam o caminho da pasta, um `Cargo.toml` ou o nome de um exemplo do workspace (ex.: `rps2 run ps2-browser`). Se omitido, usa o diretório atual.
+All commands accept a directory path, a `Cargo.toml` path, or a workspace example name (e.g. `rps2 run ps2-browser`). When omitted, the current directory is used.
 
-### Comandos Principais
-| Comando | Flags | O que faz |
+### Core Commands
+| Command | Flags | Description |
 |---|---|---|
-| `rps2 new <dir>` | `-t\|--template 3d\|2d\|app` | Cria um projeto pronto com `Cargo.toml`, `src/main.rs` e pasta `assets/`. |
-| `rps2 build [alvo]` | `-d\|--debug` | Cozinha `assets/` → `data.rpak`, compila o ELF MIPS (release por padrão) e roda o `ps2-elf-check`. |
-| `rps2 run [alvo]` | `--pcsx2 <exe>`, `-d\|--debug` | Compila e inicia o ELF diretamente no PCSX2 com suporte a `host:`. |
-| `rps2 dev [alvo]` | `-w\|--watch`, `--pcsx2 <exe>`, `-d\|--debug` | Ciclo completo de desenvolvimento (cozinhar + compilar + abrir no emulador, com auto-reload opcional). |
-| `rps2 doctor` | — | Diagnostica toolchain Rust nightly, `rust-src`, target MIPS e PCSX2. |
+| `rps2 new <dir>` | `-t\|--template 3d\|2d\|app` | Scaffolds a ready-to-build project with `Cargo.toml`, `src/main.rs`, `rustedps2.ini`, and `assets/`. |
+| `rps2 build [target]` | `-d\|--debug` | Cooks `assets/` → `data.rpak`, builds the MIPS ELF (release by default), and runs `ps2-elf-check`. |
+| `rps2 run [target]` | `--pcsx2 <exe>`, `-d\|--debug` | Builds and launches the ELF directly in PCSX2 with `host:` mounted. |
+| `rps2 dev [target]` | `-w\|--watch`, `--pcsx2 <exe>`, `-d\|--debug` | Full dev loop (cook + build + launch in emulator, with optional auto-reload). |
+| `rps2 doctor` | — | Checks Rust nightly, `rust-src`, MIPS target spec, and PCSX2. |
 
-### Assets, Empacotamento e Diagnóstico
-| Comando | Flags | O que faz |
+### Assets, Packaging & Diagnostics
+| Command | Flags | Description |
 |---|---|---|
-| `rps2 cook [arquivo\|dir] [out]` | `--psm psmt8\|psmt4\|psmct32`, `--loop`, `--size 20` | Converte automaticamente PNG/BMP → `.ps2tex`, OBJ/glTF → `.ps2mesh`, WAV → `.vag`, TTF/OTF → `.ps2font` (ou toda a pasta `assets/`). |
-| `rps2 cook-tex <in> <out>` | `--psm psmt8\|psmt4\|psmct32` | Cozinha explicitamente uma textura para `.ps2tex` com paleta/swizzle GS. |
-| `rps2 cook-mesh <in> <out>` | — | Cozinha modelo `.obj`/`.gltf` para `.ps2mesh`. |
-| `rps2 cook-audio <in> <out>` | `--loop` | Converte `.wav` para Sony ADPCM `.vag` (SPU2). |
-| `rps2 cook-font <in> <out>` | `--size 20` | Gera atlas de fonte UTF-8 `.ps2font` com suporte a acentuação PT-BR. |
-| `rps2 pack <out.rpak> <arq...>` | — | Empacota múltiplos assets cozidos em um único arquivo `.rpak` alinhado. |
-| `rps2 iso <boot.elf> [out.iso]` | `--vmode ntsc\|pal`, `--pack <arq>` (repetível) | Gera imagem ISO 9660 bootável com `SYSTEM.CNF` pronto para OPL, DVD ou PCSX2. |
-| `rps2 inspect <arquivo>` | — | Mostra metadados detalhados de `.elf`, `.irx`, `.rpak`, `.ps2tex` ou `.ps2mesh`. |
-| `rps2 check-elf <bin.elf>` | — | Valida se o ELF respeita arquitetura MIPS R5900, alinhamentos e limite de 32 MB de EE RAM. |
-| `rps2 build-irx [mod]` | `--out <out.irx>`, `-d\|--debug` | Compila um driver IOP nativo em Rust (`iop/rps2-*`) para módulo `.irx` MIPS-I e valida relocações. |
-| `rps2 check-irx <mod.irx>` | — | Valida cabeçalhos, tabela de imports/exports e segurança de um `.irx` IOP. |
-| `rps2 proxy` | `--port 8080`, `--readability` | Inicia o Turbo Proxy local opcional para o `ps2-browser` (transcodificação de imagens e streaming). |
-| `rps2 verify` | `--workspace`, `--example <nome>` | Executa validação unificada: `cargo clippy --workspace`, `cargo test --workspace` e build + `ps2-elf-check` de todos os exemplos MIPS. |
+| `rps2 cook [file\|dir] [out]` | `--psm psmt8\|psmt4\|psmct32`, `--loop`, `--size 20` | Automatically converts PNG/BMP → `.ps2tex`, OBJ/glTF → `.ps2mesh`, WAV → `.vag`, TTF/OTF → `.ps2font` (or an entire `assets/` folder). |
+| `rps2 cook-tex <in> <out>` | `--psm psmt8\|psmt4\|psmct32` | Explicitly cooks a texture to `.ps2tex` with GS palette/swizzle. |
+| `rps2 cook-mesh <in> <out>` | — | Cooks `.obj`/`.gltf` models into `.ps2mesh`. |
+| `rps2 cook-audio <in> <out>` | `--loop` | Converts `.wav` into Sony ADPCM `.vag` (SPU2). |
+| `rps2 cook-font <in> <out>` | `--size 20` | Generates a UTF-8 `.ps2font` atlas with Latin/accented glyph support. |
+| `rps2 cook-video <in> -o <out>` | `--codec mjpeg\|mpeg2`, `--size WxH`, `--fps N` | Transcodes `.mp4`/`.mkv`/`.avi` via `ffmpeg` into `.ps2vid` with synced PCM audio. |
+| `rps2 pack <out.rpak> <files...>` | — | Packs multiple cooked assets into a single 16-byte-aligned `.rpak` archive. |
+| `rps2 iso <boot.elf> [out.iso]` | `--vmode ntsc\|pal`, `--pack <file>` (repeatable) | Generates a bootable ISO 9660 image with `SYSTEM.CNF` ready for OPL, DVD, or PCSX2. |
+| `rps2 inspect <file>` | — | Displays metadata for `.elf`, `.irx`, `.rpak`, `.ps2tex`, or `.ps2mesh`. |
+| `rps2 check-elf <bin.elf>` | — | Verifies MIPS R5900 safety, zero `f64` symbols, alignments, and the 32 MB EE RAM limit. |
+| `rps2 build-irx [mod]` | `--out <out.irx>`, `-d\|--debug` | Compiles a native Rust IOP driver (`iop/rps2-*`) into a MIPS-I `.irx` module and validates relocations. |
+| `rps2 check-irx <mod.irx>` | — | Validates IOP `.irx` headers, import/export tables, and relocation safety. |
+| `rps2 proxy` | `--port 8080`, `--readability` | Starts the optional local Turbo Proxy for `ps2-browser` (image transcoding and streaming). |
+| `rps2 verify` | `--workspace`, `--example <name>` | Runs unified validation: `cargo clippy --workspace`, `cargo test --workspace`, and build + `ps2-elf-check` for all 13 MIPS examples. |
 
 ---
 
-## 4. Configurando o Boot com `#[ps2::main(...)]`
+## 4. Configuring Boot with `#[ps2::main(...)]`
 
-O atributo `#[ps2::main]` elimina todo o boilerplate bare-metal (`ps2_main`, `#[panic_handler]`, `include_bytes!` alinhado do `data.rpak` e instalação dos Crash Handlers). Você pode personalizá-lo com parâmetros opcionais:
+`#[ps2::main]` eliminates bare-metal boilerplate (`ps2_main`, `#[panic_handler]`, aligned `include_bytes!` for `data.rpak`, and Crash Handler installation). Customize it with optional parameters:
 
 ```rust
 #[ps2::main(
-    resolution = "640x448p", // ou "240p", "480i", "480p", "576p", "720p", "1080i", "vga", "svga", "xga"
-    depth = 16,              // 32 (padrão) ou 16 (economiza ~1,7 MB de VRAM!)
-    flicker_filter = false,  // true suaviza cintilação em modos entrelaçados (480i/512i)
-    boot_logo = true,        // opcional: sobrescreve ou define padrão da splash screen RustedPS2
-    audio = true             // opcional: embute e inicia `rps2-audio.irx` automaticamente para `ps2::sound::Synth`
+    resolution = "640x448p", // or "240p", "480i", "480p", "576p", "720p", "1080i", "vga", "svga", "xga"
+    depth = 16,              // 32 (default) or 16 (saves ~1.7 MB VRAM!)
+    flicker_filter = false,  // true reduces flicker on interlaced modes (480i/512i)
+    boot_logo = true,        // optional: toggles or overrides the RustedPS2 splash screen
+    audio = true             // optional: embeds and starts `rps2-audio.irx` for `Synth` / `Music`
 )]
 fn main() {
-    // Seu código aqui!
+    // Your code here!
 }
 ```
 
-### Valores aceitos em `resolution` (ou alias `res`)
+### Supported `resolution` values (or alias `res`)
 - **NTSC:** `"256x224"`, `"320x224"`, `"320x240"` (`"240p"`), `"512x224"`, `"512x448"`, `"640x224"`, `"640x448"` (`"480i"` / `"ntsc"`), `"640x448p"` (`"480p"`), `"640x480p"`, `"720x480p"`
 - **PAL:** `"320x256"`, `"512x512"`, `"640x256"`, `"640x512"` (`"pal"`), `"576p"` (`"640x576p"`)
-- **HDTV:** `"720p"` (`640x360` escalado 2×2 para 1280×720), `"1080i_640"`, `"1080i"` (`960x540` escalado para 1920×1080i)
+- **HDTV:** `"720p"` (`640x360` scaled 2×2 to 1280×720), `"1080i_640"`, `"1080i"` (`960x540` scaled to 1920×1080i)
 - **VESA / VGA:** `"vga"` (`640x480`), `"vga640_75"`, `"svga"` (`800x600`), `"xga"` (`1024x768`)
 
 ---
 
-## 5. Controlando o Boot Logo com `rustedps2.ini`
+## 5. Controlling the Boot Logo with `rustedps2.ini`
 
-No boot, o RustedPS2 pode exibir a splash screen animada do SDK (comprimida em `PSMT4` — apenas ~16 KB). Você pode ligar, desligar ou ajustar a duração sem recompilar o ELF criando um arquivo **`rustedps2.ini`** em um destes locais (em ordem de prioridade):
+At startup, RustedPS2 can display the animated SDK splash screen (compressed in `PSMT4` — ~16 KB). Toggle or tune its duration without recompiling by placing **`rustedps2.ini`** in one of these locations (in priority order):
 
-1. `host:rustedps2.ini` (na pasta do ELF ao rodar no PCSX2 ou PS2Link)
-2. `mc0:/RUSTEDPS2/RUSTEDPS2.INI` (no Memory Card slot 1)
-3. `cdrom0:\RUSTEDPS2.INI;1` (na raiz da ISO)
-4. Empacotado dentro do `data.rpak` como `"rustedps2.ini"`
+1. `host:rustedps2.ini` (next to the ELF in PCSX2 or PS2Link)
+2. `mc0:/RUSTEDPS2/RUSTEDPS2.INI` (Memory Card slot 1)
+3. `cdrom0:\RUSTEDPS2.INI;1` (ISO root)
+4. Packed inside `data.rpak` as `"rustedps2.ini"`
 
-Exemplo de `rustedps2.ini`:
+Example `rustedps2.ini`:
 
 ```ini
 [boot]
-# Aceita true/false, 1/0, yes/no, on/off, sim/nao
+# Accepts true/false, 1/0, yes/no, on/off
 show_logo = true
-# Duração entre 0.2 e 8.0 segundos (padrão: 2.4)
+# Duration between 0.2 and 8.0 seconds (default: 2.4)
 logo_duration = 1.8
 ```
 
-> **Dica:** Para forçar o desligamento do logo direto no código (útil em ferramentas instantâneas ou testes), use `#[ps2::main(boot_logo = false)]`.
+> **Tip:** Force-disable the boot logo directly in code with `#[ps2::main(boot_logo = false)]`.
 
 ---
 
-## 6. Embutimento Automático de Assets e Módulos IRX
+## 6. Automatic Asset & IRX Embedding
 
-- **`assets/` → `data.rpak`:** Sempre que `target/cooked/data.rpak` existir, `#[ps2::main]` embute automaticamente o pacote alinhado a 16 bytes e o registra no `Ps2App`. No código, basta chamar `load_image("hero.png")`, `load_font("font.ttf")`, `load_sound("jump.wav")` ou `load_model("ship.obj")` usando o caminho relativo original!
-- **Módulos IRX (Rede / USB / HDD):** Coloque os `.irx` em `irx/` na raiz do projeto e use as macros em tempo de compilação (sem precisar escrever `build.rs`):
+- **`assets/` → `data.rpak`:** Whenever `target/cooked/data.rpak` exists, `#[ps2::main]` automatically embeds the 16-byte-aligned archive and registers it with `Ps2App`. Call `load_image("hero.png")`, `load_font("font.ttf")`, `load_sound("jump.wav")`, or `load_model("ship.obj")` using the original relative path.
+- **IRX modules (Network / USB / HDD):** Place `.irx` files in `irx/` (or rely on the bundled SDK drivers) and invoke the compile-time macros (no `build.rs` needed):
   - `embed_net_irx!()` → `ps2::net::NetIrxBundle<'static>` (`ps2dev9`, `netman`, `smap`, `ps2ip-nm`/`ps2ip`, `ps2ips`)
-  - `embed_usb_irx!()` → `ps2::fs::UsbIrxBundle<'static>` (`usbd`, `usbhdfsd` ou stack BDM `bdm` + `bdmfs_fatfs` + `usbmass_bd`)
+  - `embed_usb_irx!()` → `ps2::fs::UsbIrxBundle<'static>` (`usbd`, `usbhdfsd` or BDM stack `bdm` + `bdmfs_fatfs` + `usbmass_bd`)
   - `embed_hdd_irx!()` → `ps2::fs::HddIrxBundle<'static>` (`iomanX`, `fileXio`, `ps2dev9`, `ps2atad`, `ps2hdd`, `ps2fs`, `cdfs`)
 
 ---
 
-## 7. Panic Screen Integrada (Diagnóstico na TV/Monitor)
+## 7. Built-in Panic Screen (On-Screen Diagnostics)
 
-Se ocorrer um `panic!`, `unwrap()` em `None`/`Err`, acesso inválido de memória MIPS (`TLB`/`ADES`/`ADEL`) ou **`DMAC BUSERR`** em tempo de execução, o RustedPS2 captura a falha automaticamente em uma pilha isolada (`PANIC_STACK`), reinicializa o GS em modo seguro e exibe na tela:
-- Origem e mensagem do erro (`file:line` ou código de exceção COP0 `Cause`/`EPC`/`BadVAddr`)
-- Dump de registradores críticos e memória livre
-- Opção de diagnóstico imediato sem travar em tela preta silenciosa.
+If a runtime `panic!`, failed `unwrap()`, invalid MIPS memory access (`TLB`/`ADES`/`ADEL`), or **`DMAC BUSERR`** occurs, RustedPS2 catches it on an isolated stack (`PANIC_STACK`), resets the GS into a safe display mode, and renders:
+- Error source and message (`file:line` or COP0 exception registers `Cause`/`EPC`/`BadVAddr`)
+- Critical register dump and free memory readout
+- Immediate visual diagnostics instead of a silent black screen.
 
-Você também pode acionar a tela manualmente para depuração com `Debug::trigger_panic("origem", "detalhe")` (ver [Partículas, Vídeo, Debug & HW](api/particles-video-debug-hw.md)).
+You can also trigger it manually while testing with `Debug::trigger_panic("source", "detail")` (see [Particles, Video, Debug & HW](api/particles-video-debug-hw.md)).
 
 ---
 
-## Próximos Passos
+## Next Steps
 
-- Entenda como os subsistemas conversam em **[Arquitetura & Hardware do PS2](architecture.md)**.
-- Aprenda com código progressivo no **[Cookbook — Do Básico ao Avançado](examples-cookbook.md)**.
+- Learn how subsystems interact in **[Architecture & PS2 Hardware](architecture.md)**.
+- Explore progressive examples in the **[Cookbook — Basics to Advanced](examples-cookbook.md)**.

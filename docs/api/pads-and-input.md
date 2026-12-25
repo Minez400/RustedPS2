@@ -1,41 +1,41 @@
-# 🎮 Controles & Input (`ps2::pads` & `ps2::input`)
+# Controllers & Input (`ps2::pads` & `ps2::input`)
 
-`🌍 No prelude` (`pad`, `Btn`, `PadHandle`) · Multitap & USB HID: `use ps2::pads::*;` · `use ps2::input::{UsbKeyboard, UsbMouse};`
+`In prelude` (`pad`, `Btn`, `PadHandle`) · Multitap & USB HID: `use ps2::pads::*;` · `use ps2::input::{UsbKeyboard, UsbMouse};`
 
-Leitura unificada do **DualShock 2** (botões digitais, sensibilidade à pressão analógica exclusiva do PS2, sticks com zona morta radial e motores de vibração temporizados), além de **Multitap** (até 8 jogadores) e **Teclado/Mouse USB**.
-
----
-
-## 💡 Quando Usar
-
-- Ler botões, bordas de clique (`just_pressed`/`just_released`), analógicos e pressão no DualShock 2.
-- Acionar feedback tátil com `rumble` ou pulsos temporizados (`rumble_pulse`) sem gerenciar timers.
-- Suportar multiplayer local com Multitap (`ps2::pads`) ou entrada de texto/cursor com teclado e mouse USB (`ps2::input`).
+Unified **DualShock 2** input (digital buttons, PS2-exclusive analog pressure sensitivity `0..=255`, analog sticks with radial deadzone, and timed rumble pulses), plus **Multitap** (up to 8 players) and **USB Keyboard/Mouse**.
 
 ---
 
-## 🎯 Exemplo de Uso
+## When to Use
+
+- Read buttons, edge triggers (`just_pressed`/`just_released`), analog sticks, and button pressure on DualShock 2.
+- Trigger haptic feedback with `rumble` or auto-stopping pulses (`rumble_pulse`) without manual timers.
+- Support local multiplayer via Multitap (`ps2::pads`) or text/cursor input via USB keyboard and mouse (`ps2::input`).
+
+---
+
+## Example
 
 ```rust
 use ps2::prelude::*;
 
 let p0 = pad(0);
 
-// Movimentação combinando D-Pad + analógico esquerdo
+// Movement combining D-Pad + left analog stick
 let mv = p0.move_vec2();
 player_pos.x += mv.x * speed * dt();
 player_pos.z += mv.y * speed * dt();
 
-// Ações por borda de clique
+// Edge-triggered actions
 if p0.just_pressed(Btn::Cross) {
     jump();
-    p0.rumble_pulse(true, 140, 0.12); // vibra por 120 ms e desliga sozinho
+    p0.rumble_pulse(true, 140, 0.12); // rumbles for 120 ms then stops automatically
 }
 
-// Aceleração proporcional usando sensibilidade à pressão do DualShock 2
+// Proportional throttle using DualShock 2 analog pressure sensitivity
 let throttle = p0.pressure_f32(Btn::R2); // 0.0 ..= 1.0
 
-// Navegação de menu (D-Pad + analógico em um único lock)
+// Menu navigation (D-Pad + analog stick under a single lock)
 if p0.nav_just_pressed(Btn::Up) {
     selected = selected.saturating_sub(1);
 }
@@ -43,39 +43,39 @@ if p0.nav_just_pressed(Btn::Up) {
 
 ---
 
-## 📖 Referência da API
+## API Reference
 
-### Botões (`Btn`)
+### Buttons (`Btn`)
 
 `Cross`, `Circle`, `Square`, `Triangle`, `Up`, `Down`, `Left`, `Right`, `Start`, `Select`, `L1`, `R1`, `L2`, `R2`, `L3`, `R3`.
 
 ### DualShock 2 (`pad(port: usize) -> PadHandle`)
 
-| Método | Retorno | Descrição |
+| Method | Return | Description |
 |---|---|---|
-| `pad(port).is_connected()` | `bool` | Verifica se há controle conectado na porta (`0` ou `1`). |
-| `.down(btn)` | `bool` | `true` enquanto o botão estiver pressionado. |
-| `.just_pressed(btn)` / `.just_released(btn)` | `bool` | `true` apenas no frame de borda de subida ou descida. |
-| `.any_down(&[Btn])` / `.any_pressed(&[Btn])` | `bool` | Testa se qualquer botão da lista está pressionado ou foi recém-pressionado. |
-| `.nav_just_pressed(btn)` / `.analog_dir_just_pressed(btn)` | `bool` | `nav_just_pressed` combina D-Pad + analógico esquerdo em um único lock para menus. |
-| `.left_stick()` / `.right_stick()` | `[f32; 2]` | Eixos normalizados `[-1.0 ..= +1.0]` (`stick_x()`, `stick_y()`). |
-| `.left_stick_deadzone(dz)` / `.right_stick_deadzone(dz)` | `[f32; 2]` | Analógico com zona morta linear aplicada. |
-| `.left_stick_radial()` / `.right_stick_radial()` | `[f32; 2]` | Zona morta radial suave sem "pulo" nas diagonais. |
-| `.dpad_axis()` / `.move_axis()` / `.move_2d()` | `[f32; 2]` | Combina D-Pad + analógico esquerdo pronto para movimentação. |
-| `.left_stick_vec2()` / `.right_stick_vec2()` / `.move_vec2()` | `Vec2` | Versões que já retornam `Vec2` para aritmética vetorial direta. |
-| `.axis_buttons(neg, pos)` | `f32` (`-1..+1`) | Combina dois botões opostos (ex.: `L1`/`R1`) em um eixo contínuo. |
-| `.pressure_u8(btn)` / `.pressure_f32(btn)` | `u8` / `f32` | Sensibilidade à pressão analógica exclusiva do DualShock 2 (`0..=255` / `0.0..=1.0`). |
-| `.rumble(small, large)` | `()` | Liga/desliga motor pequeno (`bool`) e intensidade do motor grande (`0..=255`). |
-| `.rumble_pulse(small, large, secs)` | `()` | Dispara vibração temporizada que desliga automaticamente após `secs` segundos. |
+| `pad(port).is_connected()` | `bool` | Returns `true` if a controller is connected on port (`0` or `1`). |
+| `.down(btn)` | `bool` | `true` while the button is held down. |
+| `.just_pressed(btn)` / `.just_released(btn)` | `bool` | `true` only on the rising or falling edge frame. |
+| `.any_down(&[Btn])` / `.any_pressed(&[Btn])` | `bool` | Checks if any button in the slice is held or just pressed. |
+| `.nav_just_pressed(btn)` / `.analog_dir_just_pressed(btn)` | `bool` | `nav_just_pressed` combines D-Pad + left stick under one lock for menus. |
+| `.left_stick()` / `.right_stick()` | `[f32; 2]` | Normalized axes `[-1.0 ..= +1.0]` (`stick_x()`, `stick_y()`). |
+| `.left_stick_deadzone(dz)` / `.right_stick_deadzone(dz)` | `[f32; 2]` | Analog axes with linear deadzone applied. |
+| `.left_stick_radial()` / `.right_stick_radial()` | `[f32; 2]` | Smooth radial deadzone with no diagonal snap. |
+| `.dpad_axis()` / `.move_axis()` / `.move_2d()` | `[f32; 2]` | Combines D-Pad + left stick ready for movement. |
+| `.left_stick_vec2()` / `.right_stick_vec2()` / `.move_vec2()` | `Vec2` | `Vec2` variants for direct vector math. |
+| `.axis_buttons(neg, pos)` | `f32` (`-1..+1`) | Combines two opposite buttons (e.g. `L1`/`R1`) into a continuous axis. |
+| `.pressure_u8(btn)` / `.pressure_f32(btn)` | `u8` / `f32` | DualShock 2 analog button pressure (`0..=255` / `0.0..=1.0`). |
+| `.rumble(small, large)` | `()` | Controls small motor (`bool`) and large motor intensity (`0..=255`). |
+| `.rumble_pulse(small, large, secs)` | `()` | Triggers timed vibration that turns off automatically after `secs`. |
 
-### Multitap & Periféricos USB (`ps2::pads` & `ps2::input`)
+### Multitap & USB Peripherals (`ps2::pads` & `ps2::input`)
 
-| Função / Tipo | Descrição | Exemplo Rápido |
+| Function / Type | Description | Quick Example |
 |---|---|---|
-| `open_multitap(port)` / `has_multitap(port)` / `close_multitap(port)` | Habilita e consulta Multitap nas portas `0`/`1` (até 8 controles). | `let _ = ps2::pads::open_multitap(0);` |
-| `UsbKeyboard::open()` | Abre teclado USB HID (`read_char() -> Option<u8>`, `read_raw() -> Option<KbdRawKey>`). | `if let Some(ch) = kbd.read_char() {}` |
-| `UsbMouse::init()` | Inicializa mouse USB HID (`read() -> Option<MouseData>`, `set_read_mode(mode)`). | `if let Some(m) = UsbMouse::read() {}` |
+| `open_multitap(port)` / `has_multitap(port)` / `close_multitap(port)` | Enables and queries Multitap on ports `0`/`1` (up to 8 controllers). | `let _ = ps2::pads::open_multitap(0);` |
+| `UsbKeyboard::open()` | Opens a USB HID keyboard (`read_char() -> Option<u8>`, `read_raw() -> Option<KbdRawKey>`). | `if let Some(ch) = kbd.read_char() {}` |
+| `UsbMouse::init()` | Initializes a USB HID mouse (`read() -> Option<MouseData>`, `set_read_mode(mode)`). | `if let Some(m) = UsbMouse::read() {}` |
 
 ---
 
-> 🔗 **Veja também:** [UI de Console](ui.md) · [Matemática (`analog_curve`)](math.md) · [Loop & Boot](loop-and-boot.md) · [Índice da API](README.md)
+> **See also:** [Console UI](ui.md) · [Math (`analog_curve`)](math.md) · [Loop & Boot](loop-and-boot.md) · [API Index](README.md)

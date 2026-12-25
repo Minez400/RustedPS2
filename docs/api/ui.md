@@ -1,28 +1,28 @@
-# 🧭 UI de Console (`ps2::ui`)
+# Console UI (`ps2::ui`)
 
-`🌍 No prelude` (`use ps2::prelude::*;`) · Também disponível em `use ps2::ui::*;`
+`In prelude` (`use ps2::prelude::*;`) · Also available via `use ps2::ui::*;`
 
-Menus interativos zero-allocation desenhados especificamente para o **DualShock 2** (D-Pad + analógico esquerdo com *auto-repeat*, rolagem automática, temas personalizáveis, ações, toggles, sliders e seletores).
-
----
-
-## 💡 Quando Usar
-
-- Menus de título, pausa, configurações (áudio, vídeo, controles) e seleção de fases.
-- Qualquer interface navegável por controle sem precisar gerenciar estado de cursor, debounce ou rolagem manualmente.
+Zero-allocation interactive menus built specifically for **DualShock 2** navigation (D-Pad + left analog stick with auto-repeat, automatic scrolling, customizable themes, actions, toggles, sliders, and selectors).
 
 ---
 
-## 🎯 Exemplo de Uso
+## When to Use
+
+- Title screens, pause menus, settings panels (audio, video, controls), and stage selectors.
+- Any controller-driven menu without hand-rolling cursor state, debounce, or scrolling logic.
+
+---
+
+## Example
 
 ```rust
 use ps2::prelude::*;
 
 let mut menu = UiMenu::new([
-    UiItem::toggle("Fog GS", true),
+    UiItem::toggle("GS Fog", true),
     UiItem::slider("Volume", 80, 0, 100, 5),
-    UiItem::selector("Sombras", 0, &["ALPHA", "DARKEN", "OFF"]),
-    UiItem::action("Salvar no Memory Card"),
+    UiItem::selector("Shadows", 0, &["ALPHA", "DARKEN", "OFF"]),
+    UiItem::action("Save to Memory Card"),
 ])
 .with_max_visible(6)
 .with_theme(UiTheme::DEFAULT);
@@ -35,8 +35,8 @@ while next_frame() {
                 Synth::set_volume(value as f32 / 100.0);
             }
         }
-        UiEvent::Activated(3) => { /* executa ação "Salvar" */ }
-        UiEvent::Cancelled => { /* fecha menu (Circle / Triangle) */ }
+        UiEvent::Activated(3) => { /* run "Save" action */ }
+        UiEvent::Cancelled => { /* close menu (Circle / Triangle) */ }
         UiEvent::None => {}
     }
 
@@ -46,33 +46,33 @@ while next_frame() {
 
 ---
 
-## 📖 Referência da API
+## API Reference
 
 ### `UiMenu<const N: usize>`
 
-| Método | Descrição | Exemplo Rápido |
+| Method | Description | Quick Example |
 |---|---|---|
-| `UiMenu::new(items)` | Cria menu estático com array fixo `[UiItem; N]` e tema `UiTheme::DEFAULT`. | `UiMenu::new([UiItem::action("Jogar")])` |
-| `.with_max_visible(n)` | Limita linhas visíveis simultâneas ativando rolagem automática. | `.with_max_visible(5)` |
-| `.with_theme(theme)` / `.set_theme(theme)` | Aplica paleta `UiTheme` na construção ou em tempo real. | `menu.set_theme(custom_theme);` |
-| `.update_p0() -> UiEvent` | Atualiza navegação usando o controle 0 e o `dt()` do frame atual. | `let ev = menu.update_p0();` |
-| `.update(port, dt) -> UiEvent` | Atualiza navegação usando controle `port` (`0` ou `1`) e `dt` explícito. | `let ev = menu.update(1, dt());` |
-| `.draw(x, y, width)` | Renderiza painel, bordas, destaque do item selecionado e barras de slider. | `menu.draw(140.0, 90.0, 360.0);` |
-| `.selected() -> usize` / `.set_selected(idx)` | Lê ou move o índice do item atualmente focado. | `menu.set_selected(0);` |
-| `.set_toggle(idx, bool)` / `.set_slider(idx, i32)` / `.set_selector(idx, usize)` | Sincroniza valores dos itens via código (ex.: ao carregar save). | `menu.set_slider(1, 75);` |
-| `.item(idx) -> Option<&UiItem>` / `.value_i32(idx) -> i32` | Consulta um item ou lê seu valor inteiro atual (`0`/`1` para toggle). | `let vol = menu.value_i32(1);` |
+| `UiMenu::new(items)` | Creates a static menu from `[UiItem; N]` using `UiTheme::DEFAULT`. | `UiMenu::new([UiItem::action("Play")])` |
+| `.with_max_visible(n)` | Caps visible rows and enables automatic scrolling. | `.with_max_visible(5)` |
+| `.with_theme(theme)` / `.set_theme(theme)` | Applies a `UiTheme` palette at construction or runtime. | `menu.set_theme(custom_theme);` |
+| `.update_p0() -> UiEvent` | Polls controller 0 using the current frame's `dt()`. | `let ev = menu.update_p0();` |
+| `.update(port, dt) -> UiEvent` | Polls controller `port` (`0` or `1`) with explicit `dt`. | `let ev = menu.update(1, dt());` |
+| `.draw(x, y, width)` | Renders panel, borders, selection highlight, and slider bars. | `menu.draw(140.0, 90.0, 360.0);` |
+| `.selected() -> usize` / `.set_selected(idx)` | Reads or moves the focused item index. | `menu.set_selected(0);` |
+| `.set_toggle(idx, bool)` / `.set_slider(idx, i32)` / `.set_selector(idx, usize)` | Synchronizes item values from code (e.g. after loading a save). | `menu.set_slider(1, 75);` |
+| `.item(idx) -> Option<&UiItem>` / `.value_i32(idx) -> i32` | Inspects an item or reads its integer value (`0`/`1` for toggles). | `let vol = menu.value_i32(1);` |
 
 ### `UiItem`, `UiEvent` & `UiTheme`
 
-| Tipo / Construtor | Descrição | Exemplo Rápido |
+| Type / Constructor | Description | Quick Example |
 |---|---|---|
-| `UiItem::action(label)` | Botão simples que dispara `UiEvent::Activated(idx)` ao apertar `Cross`/`Start`. | `UiItem::action("Iniciar")` |
-| `UiItem::toggle(label, initial)` | Chave booleana ON/OFF alternável com `Left`/`Right`/`Cross`. | `UiItem::toggle("Som", true)` |
-| `UiItem::slider(label, val, min, max, step)` | Barra numérica ajustável com passo fixo e barra de progresso visual. | `UiItem::slider("FOV", 60, 45, 90, 5)` |
-| `UiItem::selector(label, initial_idx, options)` | Lista cíclica de opções `&[&str]`. | `UiItem::selector("Dificuldade", 1, &["F", "M", "D"])` |
-| `UiEvent` | Variantes: `None`, `Moved(usize)`, `Changed { index, value }`, `Activated(usize)`, `Cancelled`. | `match menu.update_p0() { ... }` |
-| `UiTheme` | Cores (`panel_bg`, `panel_border`, `row_bg`, `row_selected_bg`, `text_color`, `accent_color`, `highlight_color`, `bar_bg`) e `row_height`. | `let mut t = UiTheme::DEFAULT; t.row_height = 32.0;` |
+| `UiItem::action(label)` | Action row emitting `UiEvent::Activated(idx)` on `Cross`/`Start`. | `UiItem::action("Start")` |
+| `UiItem::toggle(label, initial)` | Boolean ON/OFF switch toggled with `Left`/`Right`/`Cross`. | `UiItem::toggle("Sound", true)` |
+| `UiItem::slider(label, val, min, max, step)` | Stepped numeric slider with visual fill bar. | `UiItem::slider("FOV", 60, 45, 90, 5)` |
+| `UiItem::selector(label, initial_idx, options)` | Cyclic option picker over `&[&str]`. | `UiItem::selector("Difficulty", 1, &["E", "M", "H"])` |
+| `UiEvent` | Variants: `None`, `Moved(usize)`, `Changed { index, value }`, `Activated(usize)`, `Cancelled`. | `match menu.update_p0() { ... }` |
+| `UiTheme` | Colors (`panel_bg`, `panel_border`, `row_bg`, `row_selected_bg`, `text_color`, `accent_color`, `highlight_color`, `bar_bg`) and `row_height`. | `let mut t = UiTheme::DEFAULT; t.row_height = 32.0;` |
 
 ---
 
-> 🔗 **Veja também:** [Controles & Input](pads-and-input.md) · [Texto & Fontes](text-and-fonts.md) · [Desenho 2D](draw-2d.md) · [Índice da API](README.md)
+> **See also:** [Controllers & Input](pads-and-input.md) · [Text & Fonts](text-and-fonts.md) · [2D Drawing](draw-2d.md) · [API Index](README.md)

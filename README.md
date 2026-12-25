@@ -19,7 +19,7 @@
   <a href="#quick-start">Quick Start</a> •
   <a href="#features">Features</a> •
   <a href="examples/README.md">Examples</a> •
-  <a href="docs/README.md">Documentation (PT-BR)</a> •
+  <a href="docs/README.md">Documentation</a> •
   <a href="docs/api/README.md">API Reference</a> •
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
@@ -31,8 +31,6 @@
 ## Overview
 
 **RustedPS2** removes the friction of classic PlayStation 2 homebrew development by providing a modular, zero-allocation bare-metal Rust SDK targeting the **Emotion Engine (MIPS R5900)**, **VU0/VU1**, **Graphics Synthesizer (GS)**, **SPU2**, and **IOP (MIPS R3000A)** — with no C/GCC runtime dependency.
-
-> **Note:** Detailed technical guides under [`docs/`](docs/README.md) are currently written in Portuguese (PT-BR). English translations are welcome!
 
 ## Features
 
@@ -91,7 +89,7 @@ fn main() {
   - Tooling: `ps2-formats`, `ps2-cooker`, `ps2-elf-check`, `ps2-debug-bridge`, `ps2-cli` (`rps2`)
 - [`iop/`](iop/) — 7 native Rust IOP IRX drivers (`rps2-core`, `rps2-dev9`, `rps2-smap`, `rps2-ata`, `rps2-usb`, `rps2-audio`, `rps2-ips`).
 - [`examples/`](examples/README.md) — 13 complete projects ready to run on PCSX2 or real PS2 hardware.
-- [`docs/`](docs/README.md) — Official documentation, 16-module API reference, architecture guide, and progressive cookbook (PT-BR).
+- [`docs/`](docs/README.md) — Official documentation, 16-module API reference, architecture guide, and progressive cookbook.
 - [`toolchains/`](toolchains/) — Target JSON specs (EE R5900 & IOP R3000A), linker scripts, and bundled IRXs.
 
 ## Quick Start
