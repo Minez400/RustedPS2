@@ -20,7 +20,8 @@
   <a href="#features">Features</a> •
   <a href="examples/README.md">Examples</a> •
   <a href="docs/README.md">Documentation</a> •
-  <a href="docs/api/README.md">API Reference</a> •
+  <a href="docs/rust-guide.md">Rust Guide</a> •
+  <a href="docs/api-reference.md">API Reference</a> •
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
@@ -89,7 +90,7 @@ fn main() {
   - Tooling: `ps2-formats`, `ps2-cooker`, `ps2-elf-check`, `ps2-debug-bridge`, `ps2-cli` (`rps2`)
 - [`iop/`](iop/) — 7 native Rust IOP IRX drivers (`rps2-core`, `rps2-dev9`, `rps2-smap`, `rps2-ata`, `rps2-usb`, `rps2-audio`, `rps2-ips`).
 - [`examples/`](examples/README.md) — 13 complete projects ready to run on PCSX2 or real PS2 hardware.
-- [`docs/`](docs/README.md) — Official documentation, 16-module API reference, architecture guide, and progressive cookbook.
+- [`docs/`](docs/README.md) — Getting started, Rust programming guide for PS2, and API quick reference.
 - [`toolchains/`](toolchains/) — Target JSON specs (EE R5900 & IOP R3000A), linker scripts, and bundled IRXs.
 
 ## Quick Start
@@ -133,7 +134,7 @@ rps2 verify
 
 ## Contributing & Changelog
 
-- Read [CONTRIBUTING.md](CONTRIBUTING.md) and [CONSTRAINTS.md](CONSTRAINTS.md) before opening a Pull Request.
+- Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a Pull Request.
 - Release notes are tracked in [CHANGELOG.md](CHANGELOG.md).
 
 ## License

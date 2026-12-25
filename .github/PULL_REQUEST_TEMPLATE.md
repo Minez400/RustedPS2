@@ -2,13 +2,13 @@
 
 Briefly describe what changed and why.
 
-## Checklist (`CONSTRAINTS.md`)
+## Checklist
 
 - [ ] `cargo clippy --workspace --all-targets -- -D warnings` passes with 0 warnings.
 - [ ] `cargo test --workspace` passes 100%.
-- [ ] New files follow modular architecture (< 400 lines) with no `todo!()` / `unimplemented!()`.
+- [ ] New files stay modular and free of `todo!()` / `unimplemented!()`.
 - [ ] If runtime crates or examples changed: `rps2 verify` (or `rps2 build --release` + `ps2-elf-check`) passes with 0 `f64` symbols.
-- [ ] Documentation and relative links (`docs/`) updated if applicable.
+- [ ] Documentation (`docs/`) updated if applicable.
 
 ## Verification
 

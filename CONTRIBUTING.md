@@ -1,6 +1,6 @@
 # Contributing to RustedPS2
 
-Thank you for helping improve **RustedPS2**! Before opening a Pull Request, please review our engineering quality contract in [CONSTRAINTS.md](CONSTRAINTS.md).
+Thank you for helping improve **RustedPS2**! Please review the standards below before opening a Pull Request.
 
 ## Development Environment
 
@@ -22,7 +22,7 @@ rps2 doctor
 3. **MIPS builds:** When modifying runtime crates or examples, run `rps2 verify` (or `rps2 build examples/<name> --release`) to ensure zero `f64` symbols and proper R5900 legalization via `ps2-elf-check`.
 4. **Modular architecture:** Keep new files concise (under ~350–400 lines) with no `todo!()` / `unimplemented!()`.
 5. **PS2 hardware budget:** Never allocate large buffers (> 8 KB) on `main()`'s stack, and keep runtime crates `#![no_std]` with zero external dependencies.
-6. **Documentation:** Update the corresponding page under [docs/api/](docs/api/README.md) whenever public APIs change.
+6. **Documentation:** Update [docs/api-reference.md](docs/api-reference.md) or [docs/rust-guide.md](docs/rust-guide.md) whenever public APIs change.
 
 ## Pull Request Workflow
 

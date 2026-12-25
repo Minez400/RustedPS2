@@ -16,5 +16,5 @@ Initial public release of **RustedPS2**, a pure-Rust (`#![no_std]`) PlayStation 
 - **Real Video & Media Player:** `.ps2vid` and `.avi` (MJPEG + PCM) demuxers, `rps2 cook-video` (`ffmpeg` transcoding), and `examples/ps2-media-player`.
 - **Native Networking & HTTPS TLS 1.3:** Pure-Rust `#![no_std]` TCP/IP stack (`ps2-net`), TLS 1.3 client (`ps2-tls`: X25519, ChaCha20-Poly1305, AES-128-GCM, SHA-256, X.509 SAN/CN), `Http`, `HtmlDocument`, `json`, and runtime `PNG`/`JPEG`/`BMP`/`TGA` decoding.
 - **13 Complete Examples:** `hello-ps2`, `cube-3d`, `engine-demo`, `cube-clicker`, `cube-jumper`, `dino-runner`, `pad-tester`, `iop-tester`, `file-manager`, `raytracer-room`, `ps2-browser`, `ps2-chat` (E2EE + configurable Python backend), and `ps2-media-player`.
-- **Documentation & Standards:** 16-module API reference in `docs/api/`, `docs/getting-started.md`, `docs/architecture.md`, `docs/examples-cookbook.md`, and `CONSTRAINTS.md`.
+- **Documentation:** Getting started guide (`docs/getting-started.md`), Rust programming guide (`docs/rust-guide.md`), and single-page API reference (`docs/api-reference.md`).
 - **Dual Licensing:** `LICENSE-MIT` and `LICENSE-APACHE` (`MIT OR Apache-2.0`), with bundled PS2SDK IRX modules under AFL-2.0 documented in `toolchains/irx/README.md`.

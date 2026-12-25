@@ -23,4 +23,4 @@ body:
       label: Hardware Alignment
       options:
         - label: Keeps runtime crates `#![no_std]` and zero-alloc (zero `f64` on EE).
-        - label: Respects the modular architecture limits in `CONSTRAINTS.md`.
+        - label: Keeps modules focused and avoids large monoliths.
