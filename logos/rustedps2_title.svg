@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="RustedPS2 Logo">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#222327"/>
+      <stop offset="100%" stop-color="#191A1D"/>
+    </linearGradient>
+    <linearGradient id="rustText" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#E85A1E"/>
+      <stop offset="100%" stop-color="#D44914"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Background card (readable on both GitHub Light and Dark themes) -->
+  <rect width="512" height="512" rx="44" fill="url(#bgGrad)"/>
+
+  <!-- Isometric PS2-style monoliths + Rust crab cube (painter's order: back to front) -->
+  <g stroke="#1B1C20" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round">
+
+    <!-- 1. Back-center tallest monolith (vibrant orange) -->
+    <polygon points="256,56 298,80 256,104 214,80" fill="#F06424"/>
+    <polygon points="214,80 256,104 256,284 214,260" fill="#D94F18"/>
+    <polygon points="256,104 298,80 298,260 256,284" fill="#B83E10"/>
+
+    <!-- 2. Left monolith (terracotta) -->
+    <polygon points="204,122 246,146 204,170 162,146" fill="#C96846"/>
+    <polygon points="162,146 204,170 204,316 162,292" fill="#AD5336"/>
+    <polygon points="204,170 246,146 246,292 204,316" fill="#8C3E26"/>
+
+    <!-- 3. Right monolith (golden amber) -->
+    <polygon points="308,136 350,160 308,184 266,160" fill="#F4A83A"/>
+    <polygon points="266,160 308,184 308,318 266,294" fill="#DF8E22"/>
+    <polygon points="308,184 350,160 350,294 308,318" fill="#BD7316"/>
+
+    <!-- 4. Center monolith (warm sand/peach) -->
+    <polygon points="256,204 298,228 256,252 214,228" fill="#E3B188"/>
+    <polygon points="214,228 256,252 256,348 214,324" fill="#CE976B"/>
+    <polygon points="256,252 298,228 298,324 256,348" fill="#B07B52"/>
+
+    <!-- 5. Front-left small cube (burnt orange) -->
+    <polygon points="204,268 246,292 204,316 162,292" fill="#D95B1C"/>
+    <polygon points="162,292 204,316 204,366 162,342" fill="#BC4712"/>
+    <polygon points="204,316 246,292 246,342 204,366" fill="#99360C"/>
+
+    <!-- 6. Front-right Ferris crab cube (Rust red-orange) -->
+    <!-- Back-left claw -->
+    <path d="M276,274 L264,254 L274,242 L279,254 L288,248 L286,268 Z" fill="#EB4B17"/>
+    <!-- Back-right claw -->
+    <path d="M350,272 L364,254 L373,262 L362,272 L372,278 L354,284 Z" fill="#EB4B17"/>
+
+    <!-- Left legs -->
+    <path d="M274,332 L262,344 L262,360" fill="none" stroke="#EB4B17" stroke-width="6.5"/>
+    <path d="M286,340 L276,352 L276,368" fill="none" stroke="#EB4B17" stroke-width="6.5"/>
+    <path d="M298,348 L290,360 L290,375" fill="none" stroke="#EB4B17" stroke-width="6.5"/>
+    <!-- Right legs -->
+    <path d="M342,342 L352,354 L352,368" fill="none" stroke="#D93D10" stroke-width="6.5"/>
+    <path d="M352,334 L362,344 L362,358" fill="none" stroke="#D93D10" stroke-width="6.5"/>
+
+    <!-- Crab cube body -->
+    <polygon points="312,262 354,286 312,310 270,286" fill="#F55B22"/>
+    <polygon points="270,286 312,310 312,360 270,336" fill="#DC4012"/>
+    <polygon points="312,310 354,286 354,336 312,360" fill="#EB4B17"/>
+
+    <!-- Crab eyes on right face -->
+    <circle cx="326" cy="326" r="5" fill="#1B1C20" stroke="none"/>
+    <circle cx="343" cy="316" r="5" fill="#1B1C20" stroke="none"/>
+  </g>
+
+  <!-- Wordmark: RustedPS2 -->
+  <text x="256" y="446" text-anchor="middle"
+        font-family="'Segoe UI', 'Orbitron', 'Eurostile', 'Arial', sans-serif"
+        font-size="64" font-weight="700" letter-spacing="2">
+    <tspan fill="url(#rustText)">Rusted</tspan><tspan fill="#E5E7EB">PS2</tspan>
+  </text>
+</svg>

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="logos/rustedps2_title.jpg" alt="RustedPS2 Logo" width="260" />
+<img src="logos/rustedps2_title.svg" alt="RustedPS2 Logo" width="260" />
 
 <h1>RustedPS2</h1>
 
