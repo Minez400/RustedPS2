@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="RustedPS2 Monochrome Icon">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1E1E1E"/>
+      <stop offset="100%" stop-color="#141414"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="44" fill="url(#bgGrad)"/>
+
+  <g transform="translate(-22, 18) scale(1.12)" stroke="#141414" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+    <polygon points="256,50 300,75 256,100 212,75" fill="#E6E6E6"/>
+    <polygon points="212,75 256,100 256,282 212,257" fill="#9E9E9E"/>
+    <polygon points="256,100 300,75 300,257 256,282" fill="#C4C4C4"/>
+
+    <polygon points="206,116 250,141 206,166 162,141" fill="#C4C4C4"/>
+    <polygon points="162,141 206,166 206,314 162,289" fill="#828282"/>
+    <polygon points="206,166 250,141 250,289 206,314" fill="#A6A6A6"/>
+
+    <polygon points="306,130 350,155 306,180 262,155" fill="#F2F2F2"/>
+    <polygon points="262,155 306,180 306,316 262,291" fill="#B5B5B5"/>
+    <polygon points="306,180 350,155 350,291 306,316" fill="#D6D6D6"/>
+
+    <polygon points="256,200 300,225 256,250 212,225" fill="#E6E6E6"/>
+    <polygon points="212,225 256,250 256,348 212,323" fill="#B0B0B0"/>
+    <polygon points="256,250 300,225 300,323 256,348" fill="#CECECE"/>
+
+    <polygon points="206,268 250,293 206,318 162,293" fill="#B5B5B5"/>
+    <polygon points="162,293 206,318 206,370 162,345" fill="#7D7D7D"/>
+    <polygon points="206,318 250,293 250,345 206,370" fill="#9E9E9E"/>
+
+    <path d="M352,318 L368,306 L372,292" fill="none" stroke="#141414" stroke-width="12.5"/>
+    <path d="M352,318 L368,306 L372,292" fill="none" stroke="#E6E6E6" stroke-width="6"/>
+    <path d="M362,296 L359,270 C359,264 366,263 368,269 L371,280 L379,264 C383,258 391,262 390,270 L387,292 L374,302 Z" fill="#E6E6E6"/>
+
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M276,334 L262,344 L260,362" stroke="#141414" stroke-width="12.5"/>
+      <path d="M289,343 L276,355 L275,374" stroke="#141414" stroke-width="12.5"/>
+      <path d="M303,352 L292,366 L292,385" stroke="#141414" stroke-width="12.5"/>
+      <path d="M347,338 L360,348 L360,364" stroke="#141414" stroke-width="12.5"/>
+      <path d="M356,330 L368,339 L369,353" stroke="#141414" stroke-width="12.5"/>
+
+      <path d="M276,334 L262,344 L260,362" stroke="#E6E6E6" stroke-width="6"/>
+      <path d="M289,343 L276,355 L275,374" stroke="#E6E6E6" stroke-width="6"/>
+      <path d="M303,352 L292,366 L292,385" stroke="#E6E6E6" stroke-width="6"/>
+      <path d="M347,338 L360,348 L360,364" stroke="#CCCCCC" stroke-width="6"/>
+      <path d="M356,330 L368,339 L369,353" stroke="#CCCCCC" stroke-width="6"/>
+    </g>
+
+    <polygon points="314,258 358,283 314,308 270,283" fill="#FAFAFA"/>
+    <polygon points="270,283 314,308 314,360 270,335" fill="#B8B8B8"/>
+    <polygon points="314,308 358,283 358,335 314,360" fill="#E6E6E6"/>
+
+    <circle cx="328" cy="328" r="6" fill="#141414" stroke="none"/>
+    <circle cx="346" cy="318" r="6" fill="#141414" stroke="none"/>
+
+    <path d="M294,340 L278,340 L269,329" fill="none" stroke="#141414" stroke-width="12.5"/>
+    <path d="M294,340 L278,340 L269,329" fill="none" stroke="#E6E6E6" stroke-width="6"/>
+    <path d="M272,334 L254,324 L250,304 C249,297 256,295 260,300 L268,311 L269,297 C270,291 278,292 280,299 L283,322 Z" fill="#FAFAFA"/>
+  </g>
+</svg>

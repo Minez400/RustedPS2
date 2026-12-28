@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RustedPS2 — Pure-Rust PlayStation 2 SDK &amp; Game Engine</title>
+  <meta name="description" content="Pure-Rust (#![no_std]) SDK, 2D/3D game engine, 7 native IOP IRX drivers, and TLS 1.3 networking stack for the PlayStation 2." />
+  <link rel="icon" type="image/svg+xml" href="assets/rustedps2.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand" href="#top" aria-label="RustedPS2 Home">
+        <img src="assets/rustedps2.svg" alt="" width="34" height="34" />
+        <span class="brand-name"><span class="rust">Rusted</span>PS2</span>
+      </a>
+
+      <button class="nav-toggle" id="navToggle" type="button" aria-expanded="false" aria-controls="navLinks" aria-label="Toggle navigation">
+        <span></span><span></span><span></span>
+      </button>
+
+      <nav class="nav-links" id="navLinks" aria-label="Primary">
+        <a href="#features">Features</a>
+        <a href="#code">Code</a>
+        <a href="#examples">Examples</a>
+        <a href="#iop">IOP Drivers</a>
+        <a href="#quickstart">Quick Start</a>
+        <a href="https://github.com/Minez400/RustedPS2/blob/main/docs/README.md">Docs</a>
+        <a class="btn btn-sm btn-ghost" href="https://github.com/Minez400/RustedPS2" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero" id="top">
+      <div class="hero-backdrop" aria-hidden="true">
+        <div class="monolith m1"></div>
+        <div class="monolith m2"></div>
+        <div class="monolith m3"></div>
+        <div class="monolith m4"></div>
+      </div>
+
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="pill">
+            <span class="pill-dot"></span>
+            v0.1.0 Public Release · <code>#![no_std]</code> MIPS R5900 &amp; R3000A
+          </div>
+          <h1>Build PlayStation 2 games in <span class="text-rust">pure Rust</span>.</h1>
+          <p class="lead">
+            A modular, zero-allocation SDK and 2D/3D engine targeting the Emotion Engine, VU0/VU1,
+            Graphics Synthesizer, SPU2, and IOP — with 7 native Rust IRX drivers, HTTPS TLS 1.3,
+            and a single dependency: <code>use ps2::prelude::*;</code>
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#quickstart">Get Started</a>
+            <a class="btn btn-secondary" href="https://github.com/Minez400/RustedPS2/releases" target="_blank" rel="noopener">Download CLI (v0.1.0)</a>
+            <a class="btn btn-ghost" href="https://github.com/Minez400/RustedPS2/blob/main/docs/README.md" target="_blank" rel="noopener">Read Docs →</a>
+          </div>
+
+          <dl class="hero-stats">
+            <div><dt>Crates</dt><dd>17</dd></div>
+            <div><dt>Native IRXs</dt><dd>7</dd></div>
+            <div><dt>Examples</dt><dd>13</dd></div>
+            <div><dt>C Runtime</dt><dd>0%</dd></div>
+          </dl>
+        </div>
+
+        <div class="hero-visual">
+          <div class="logo-card">
+            <img src="assets/rustedps2_title.svg" alt="RustedPS2 isometric PS2 monoliths and Ferris crab logo" width="290" height="290" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <section class="section" id="features">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Hardware-First Architecture</span>
+          <h2>Everything you need for real PS2 hardware</h2>
+          <p>Zero heap overhead, 16-byte DMA alignment, and clean Rust abstractions built around the actual PlayStation 2 silicon.</p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="card">
+            <div class="card-tag">GS + VU1</div>
+            <h3>2D &amp; 3D Rendering</h3>
+            <p>Single-lock <code>Draw::batch</code>, <code>Sprite</code>, <code>TileMap</code>, UTF-8 <code>.ps2font</code>, 22 video modes (240p–1080i), GS Fog, 4 dynamic lights, planar shadows, and a pure-Rust VU1 assembler.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-tag">SPU2 AutoDMA</div>
+            <h3>Real Audio &amp; Video</h3>
+            <p>Zero-asset retro <code>Synth</code>, cooked <code>.vag</code> SFX, one-line <code>Music::play</code> streaming for <code>.wav</code>/<code>.ads</code>/<code>.vag</code>, plus <code>.ps2vid</code>/<code>.avi</code> MJPEG+PCM playback and <code>rps2 cook-video</code>.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-tag">RFC 8446</div>
+            <h3>Native HTTPS TLS 1.3</h3>
+            <p>Pure <code>#![no_std]</code> TCP/IP stack (<code>ps2-net</code>) and TLS 1.3 client (<code>ps2-tls</code>: X25519, ChaCha20-Poly1305, AES-128-GCM), GZIP, DNS cache, zero-alloc JSON, and runtime PNG/JPEG decoding.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-tag">DualShock 2 &amp; MC</div>
+            <h3>Input, UI &amp; 3D Saves</h3>
+            <p>DualShock 2 analog sticks, <code>0..=255</code> pressure sensitivity, timed rumble, Multitap, USB keyboard/mouse, <code>UiMenu</code>, and CRC32 Memory Card saves with custom 3D <code>.ico</code> icons.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-tag">16 KB Scratchpad</div>
+            <h3>R5900 Performance</h3>
+            <p>Hardware COP1 <code>f32</code> math (verified zero <code>f64</code> traps via <code>ps2-elf-check</code>), async UCAB GIF DMA, 256-particle Scratchpad emitter, and an isolated-stack Panic Screen.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-tag">Unified CLI</div>
+            <h3>One-Command Workflow</h3>
+            <p><code>rps2 new</code>, <code>rps2 dev</code>, <code>rps2 cook</code>, <code>rps2 iso</code>, <code>rps2 build-irx</code>, and <code>rps2 verify</code> handle asset cooking, MIPS builds, PCSX2 launch, and bootable ISO generation.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Code Showcase -->
+    <section class="section section-alt" id="code">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Ergonomic Rust API</span>
+          <h2>Readable code, bare-metal speed</h2>
+          <p>Switch tabs to see how RustedPS2 handles 3D physics, SPU2 music, native HTTPS, and Memory Card saves.</p>
+        </div>
+
+        <div class="code-shell">
+          <div class="code-bar">
+            <div class="tabs" role="tablist" aria-label="Code examples">
+              <button class="tab is-active" role="tab" aria-selected="true" data-tab="3d">3D &amp; Physics</button>
+              <button class="tab" role="tab" aria-selected="false" data-tab="audio">SPU2 Audio</button>
+              <button class="tab" role="tab" aria-selected="false" data-tab="https">HTTPS TLS 1.3</button>
+              <button class="tab" role="tab" aria-selected="false" data-tab="save">Memory Card</button>
+            </div>
+            <button class="copy-btn" id="copyCodeBtn" type="button">Copy</button>
+          </div>
+
+          <pre class="code-view" id="codeView"><code id="codeContent"></code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Examples -->
+    <section class="section" id="examples">
+      <div class="container">
+        <div class="section-head section-head-row">
+          <div>
+            <span class="eyebrow">13 Ready-to-Run Projects</span>
+            <h2>Built with RustedPS2</h2>
+          </div>
+          <div class="filter-bar" role="group" aria-label="Filter examples">
+            <button class="filter-btn is-active" data-filter="all" type="button">All (13)</button>
+            <button class="filter-btn" data-filter="game" type="button">Games</button>
+            <button class="filter-btn" data-filter="graphics" type="button">3D &amp; Graphics</button>
+            <button class="filter-btn" data-filter="system" type="button">System &amp; Net</button>
+          </div>
+        </div>
+
+        <div class="example-grid" id="exampleGrid"></div>
+      </div>
+    </section>
+
+    <!-- Native IOP Drivers -->
+    <section class="section section-alt" id="iop">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Thin IOP + Smart EE</span>
+          <h2>7 Native Rust IOP Drivers (<code>.irx</code>)</h2>
+          <p>Compiled directly to MIPS-I R3000A with <code>rustc</code> + <code>rust-lld</code> and verified with <code>rps2 check-irx</code> — zero GCC required.</p>
+        </div>
+
+        <div class="iop-grid">
+          <div class="iop-item"><code>rps2-core.irx</code><span>High-throughput EE↔IOP DMA bridge with FNV-1a verification</span></div>
+          <div class="iop-item"><code>rps2-dev9.irx</code><span>SPEED/DEV9 IRQ 13 mux, 93C46 EEPROM MAC reader</span></div>
+          <div class="iop-item"><code>rps2-smap.irx</code><span>SMAP Ethernet RX/TX feeding the EE <code>ps2-net</code> TCP/IP stack</span></div>
+          <div class="iop-item"><code>rps2-audio.irx</code><span>SPU2 Core 1 AutoDMA streaming + 16.16 resampler (8–48 kHz)</span></div>
+          <div class="iop-item"><code>rps2-ata.irx</code><span>ATA-6/UDMA internal HDD driver (LBA28/LBA48)</span></div>
+          <div class="iop-item"><code>rps2-usb.irx</code><span>OHCI 1.0a USB controller (Control &amp; Bulk transfers)</span></div>
+          <div class="iop-item"><code>rps2-ips.irx</code><span>Lightweight EE↔IOP socket bridge</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Quick Start -->
+    <section class="section" id="quickstart">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Start in 60 Seconds</span>
+          <h2>Quick Start</h2>
+          <p>Install Rust nightly + <code>rps2</code> (or download prebuilt Windows/Linux binaries from GitHub Releases).</p>
+        </div>
+
+        <div class="steps-grid">
+          <div class="step-card">
+            <div class="step-num">01</div>
+            <h3>Install toolchain &amp; CLI</h3>
+            <div class="cmd-box">
+              <code>rustup toolchain install nightly<br />rustup component add rust-src --toolchain nightly<br />cargo install --path crates/ps2-cli --force</code>
+              <button class="copy-mini" data-copy="rustup toolchain install nightly&#10;rustup component add rust-src --toolchain nightly&#10;cargo install --path crates/ps2-cli --force" type="button">Copy</button>
+            </div>
+          </div>
+
+          <div class="step-card">
+            <div class="step-num">02</div>
+            <h3>Create &amp; run in PCSX2</h3>
+            <div class="cmd-box">
+              <code>rps2 new my-game -t 3d<br />cd my-game<br />rps2 dev</code>
+              <button class="copy-mini" data-copy="rps2 new my-game -t 3d&#10;cd my-game&#10;rps2 dev" type="button">Copy</button>
+            </div>
+          </div>
+
+          <div class="step-card">
+            <div class="step-num">03</div>
+            <h3>Export a bootable PS2 ISO</h3>
+            <div class="cmd-box">
+              <code>rps2 iso --release<br />rps2 verify</code>
+              <button class="copy-mini" data-copy="rps2 iso --release&#10;rps2 verify" type="button">Copy</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="docs-cta">
+          <div>
+            <h3>Ready to dive deeper?</h3>
+            <p>Follow the modular topic guides covering input, 2D sprites, 3D physics, SPU2 audio, Memory Cards, and TLS 1.3.</p>
+          </div>
+          <div class="docs-cta-links">
+            <a class="btn btn-primary" href="https://github.com/Minez400/RustedPS2/blob/main/docs/getting-started.md" target="_blank" rel="noopener">Getting Started</a>
+            <a class="btn btn-secondary" href="https://github.com/Minez400/RustedPS2/blob/main/docs/README.md" target="_blank" rel="noopener">All 7 Guides</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="assets/rustedps2.svg" alt="" width="24" height="24" />
+        <span><strong>RustedPS2</strong> · Dual-licensed under MIT / Apache-2.0</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/Minez400/RustedPS2" target="_blank" rel="noopener">Repository</a>
+        <a href="https://github.com/Minez400/RustedPS2/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/Minez400/RustedPS2/blob/main/docs/README.md" target="_blank" rel="noopener">Docs</a>
+        <a href="https://github.com/Minez400/RustedPS2/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contributing</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

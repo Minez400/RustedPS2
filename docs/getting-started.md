@@ -160,11 +160,11 @@ If a runtime `panic!`, failed `unwrap()`, invalid MIPS memory access (`TLB`/`ADE
 - Critical register dump and free memory readout
 - Immediate visual diagnostics instead of a silent black screen.
 
-You can also trigger it manually while testing with `Debug::trigger_panic("source", "detail")` (see the [API Quick Reference](api-reference.md)).
+You can also trigger it manually while testing with `Debug::trigger_panic("source", "detail")` (see [Debug, Particles & Hardware](debug-and-hardware.md)).
 
 ---
 
 ## Next Steps
 
-- Learn how to build games and apps step by step in **[Programming PlayStation 2 in Rust](rust-guide.md)**.
-- Keep the **[API Quick Reference](api-reference.md)** open while coding.
+- Continue to **[Basics, Loop & Input](basics-and-input.md)** to build your first interactive loop.
+- Browse all topic guides in the **[Documentation Index](README.md)**.

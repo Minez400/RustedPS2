@@ -22,7 +22,7 @@ rps2 doctor
 3. **MIPS builds:** When modifying runtime crates or examples, run `rps2 verify` (or `rps2 build examples/<name> --release`) to ensure zero `f64` symbols and proper R5900 legalization via `ps2-elf-check`.
 4. **Modular architecture:** Keep new files concise (under ~350–400 lines) with no `todo!()` / `unimplemented!()`.
 5. **PS2 hardware budget:** Never allocate large buffers (> 8 KB) on `main()`'s stack, and keep runtime crates `#![no_std]` with zero external dependencies.
-6. **Documentation:** Update [docs/api-reference.md](docs/api-reference.md) or [docs/rust-guide.md](docs/rust-guide.md) whenever public APIs change.
+6. **Documentation:** Update the matching topic guide under [docs/](docs/README.md) whenever public APIs change.
 
 ## Pull Request Workflow
 
